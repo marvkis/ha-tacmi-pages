@@ -1,0 +1,150 @@
+"""Data update coordinator for the TA C.M.I. API page.
+
+Cyclic polling and parsing of the API pages
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, replace
+from datetime import timedelta
+import logging
+import time
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import CONF_SCAN_INTERVAL
+from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
+from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+
+from .api import CmiAuthError, CmiClient, CmiConnectionError
+from .const import (
+    CHANGER_RETRY_INTERVAL,
+    CONF_PAGE_ID,
+    DEFAULT_SCAN_INTERVAL,
+    DOMAIN,
+)
+from .parser import (
+    ChangerX2,
+    CmiEntry,
+    FieldType,
+    ParsedEntry,
+    parse_changer_page,
+    parse_page,
+)
+
+_LOGGER = logging.getLogger(__name__)
+
+type CmiConfigEntry = ConfigEntry[CmiCoordinator]
+
+
+@dataclass(slots=True)
+class _ChangerCache:
+    address: str
+    changer: ChangerX2 | None
+    fetched: float
+
+
+class CmiCoordinator(DataUpdateCoordinator[dict[str, CmiEntry]]):
+    """Polls the API page and holds the current entries by short name."""
+
+    config_entry: CmiConfigEntry
+
+    def __init__(
+        self, hass: HomeAssistant, entry: CmiConfigEntry, client: CmiClient
+    ) -> None:
+        super().__init__(
+            hass,
+            _LOGGER,
+            config_entry=entry,
+            name=f"{DOMAIN} {entry.title}",
+            update_interval=timedelta(
+                seconds=entry.options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)
+            ),
+        )
+        self.client = client
+        self._changers: dict[str, _ChangerCache] = {}
+        # monotonic time of the last command sent per entry (de-bounce for polls
+        # that were already in flight when the command was sent)
+        self._last_command: dict[str, float] = {}
+
+    async def _async_update_data(self) -> dict[str, CmiEntry]:
+        started = time.monotonic()
+        try:
+            html = await self.client.async_get_page(
+                self.config_entry.data[CONF_PAGE_ID]
+            )
+            parsed = parse_page(html)
+            result: dict[str, CmiEntry] = {}
+            for entry in parsed:
+                changer = None
+                if entry.field_type is FieldType.FORM_VALUE and entry.address:
+                    changer = await self._async_get_changer(entry)
+                result[entry.short_name] = CmiEntry(entry, changer)
+        except CmiAuthError as err:
+            raise ConfigEntryAuthFailed(str(err)) from err
+        except CmiConnectionError as err:
+            raise UpdateFailed(str(err)) from err
+
+        # Only take over the polled state when no command was sent after we
+        # started polling - the response might still carry the previous state.
+        current = self.data or {}
+        for name, sent in self._last_command.items():
+            if sent >= started and name in result and name in current:
+                result[name] = current[name]
+        return result
+
+    async def _async_get_changer(self, entry: ParsedEntry) -> ChangerX2 | None:
+        """Return the form data for a changeable object (cached)."""
+        cached = self._changers.get(entry.short_name)
+        now = time.monotonic()
+        if (
+            cached is not None
+            and cached.address == entry.address
+            and (cached.changer is not None or now - cached.fetched < CHANGER_RETRY_INTERVAL)
+        ):
+            return cached.changer
+
+        assert entry.address is not None
+        changer: ChangerX2 | None = None
+        try:
+            html = await self.client.async_get_changer_page(entry.address)
+            changer = parse_changer_page(html, entry.short_name)
+        except CmiConnectionError as err:
+            _LOGGER.warning(
+                "Error loading options for %s, treating it as read-only: %s",
+                entry.short_name,
+                err,
+            )
+        if changer is None:
+            _LOGGER.debug("No usable form found for %s, read-only", entry.short_name)
+        self._changers[entry.short_name] = _ChangerCache(entry.address, changer, now)
+        return changer
+
+    async def async_send_value(
+        self, short_name: str, raw_value: str, new_value: bool | float | int | str
+    ) -> None:
+        """Send a value to the C.M.I. and optimistically update our state."""
+        entry = (self.data or {}).get(short_name)
+        address = entry.write_address if entry else None
+        if entry is None or address is None:
+            raise HomeAssistantError(f"'{short_name}' cannot be changed")
+
+        self._last_command[short_name] = time.monotonic()
+        try:
+            await self.client.async_change_value(address, raw_value)
+        except CmiAuthError as err:
+            self.config_entry.async_start_reauth(self.hass)
+            raise HomeAssistantError(f"Authentication failed: {err}") from err
+        except CmiConnectionError as err:
+            raise HomeAssistantError(
+                f"Error sending {raw_value} for {short_name}: {err}"
+            ) from err
+
+        # update ok, we update the state (the data may have changed meanwhile)
+        current = dict(self.data or {})
+        latest = current.get(short_name)
+        if latest is not None:
+            current[short_name] = replace(
+                latest, parsed=replace(latest.parsed, value=new_value)
+            )
+            self.async_set_updated_data(current)

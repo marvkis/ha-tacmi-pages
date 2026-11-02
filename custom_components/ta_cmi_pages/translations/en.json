@@ -1,0 +1,48 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "TA C.M.I. Pages",
+        "description": "Connect to an API page of a Technische Alternative C.M.I. The page has to exist and be deployed on the C.M.I.; its objects become entities.",
+        "data": {
+          "host": "Host",
+          "username": "Username",
+          "password": "Password",
+          "page_id": "API page ID"
+        },
+        "data_description": {
+          "host": "Host name or IP address of the C.M.I.",
+          "page_id": "The number shown in parentheses in the page overview of the TA-Designer (1-256)."
+        }
+      },
+      "reauth_confirm": {
+        "title": "Re-authenticate",
+        "description": "The C.M.I. at {host} rejected the credentials. Please enter them again.",
+        "data": {
+          "username": "Username",
+          "password": "Password"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Failed to connect to the C.M.I. or the API page does not exist.",
+      "invalid_auth": "Invalid username or password.",
+      "no_entries": "The page was loaded but contains no usable objects. Check the API page ID and the object labels (<name> <description>: ).",
+      "unknown": "Unexpected error."
+    },
+    "abort": {
+      "already_configured": "This API page is already configured.",
+      "reauth_successful": "Re-authentication was successful."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "TA C.M.I. Pages",
+        "data": {
+          "scan_interval": "Poll interval (seconds)"
+        }
+      }
+    }
+  }
+}
