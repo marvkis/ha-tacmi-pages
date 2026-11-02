@@ -104,7 +104,7 @@ def test_api_page_entries():
     assert old.unit == "°C"
 
     res = entries["sensorR"]
-    assert res.unit == "Ω"  # the OHM sign U+2126 is normalised to Greek omega U+03A9
+    assert res.unit == "\u03a9"  # the OHM sign U+2126 is normalised to Greek omega U+03A9
 
     assert entries["pulses"].unit == "Imp"
     assert entries["price"].unit == "€"
@@ -256,3 +256,20 @@ if __name__ == "__main__":
                 failed += 1
                 print("FAIL", name, repr(err))
     raise SystemExit(1 if failed else 0)
+
+
+def test_ohm_sign_is_normalised_and_mapped():
+    # written as escapes: U+2126 (OHM SIGN, from the C.M.I.) vs U+03A9 (Greek OMEGA)
+    assert units.normalize_unit(" k\u2126 ") == "k\u03a9"
+    assert units.normalize_unit("\u2126") == "\u03a9"
+    assert units.get_unit_info(units.normalize_unit("k\u2126")).unit == "k\u03a9"
+    assert units.get_unit_info("\u03a9").unit == "\u03a9"
+
+
+def test_unit_table_is_nfc_and_uses_known_special_characters():
+    import unicodedata
+
+    allowed = {"\u00b0", "\u00b2", "\u00b3", "\u20ac", "\u03a9"}  # degree, 2, 3, euro, omega
+    for key, info in units._UNITS.items():
+        assert unicodedata.normalize("NFC", key) == key
+        assert set(filter(lambda c: ord(c) > 127, key + (info.unit or ""))) <= allowed

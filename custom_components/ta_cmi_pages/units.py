@@ -1,14 +1,19 @@
 """Mapping of the unit strings shown by the C.M.I. to Home Assistant units.
 
-The C.M.I. API page renders values like ``21.5 °C`` We use a curated table.
+The C.M.I. API page renders values like ``21.5 °C``. We use a curated table.
 All strings are plain values of the corresponding Home Assistant constants, so
 this module does not need to import Home Assistant.
-
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
+
+# The OHM SIGN (U+2126, sent by the C.M.I.) and the Greek capital OMEGA (U+03A9, expected by
+# Home Assistant) look identical and Unicode NFC folds the former into the latter. They are
+# written as escapes on purpose, so editors/tools cannot silently turn one into the other.
+_OHM_SIGN = "\u2126"
+_OMEGA = "\u03a9"
 
 # state class strings (SensorStateClass values)
 MEASUREMENT = "measurement"
@@ -46,8 +51,8 @@ _UNITS: dict[str, UnitInfo] = {
     "A": UnitInfo("A", "current"),
     "mA": UnitInfo("mA", "current"),
     "Hz": UnitInfo("Hz", "frequency"),
-    "Ω": UnitInfo("Ω"),
-    "kΩ": UnitInfo("kΩ"),
+    _OMEGA: UnitInfo(_OMEGA),
+    f"k{_OMEGA}": UnitInfo(f"k{_OMEGA}"),
     # pressure
     "bar": UnitInfo("bar", "pressure"),
     "mbar": UnitInfo("mbar", "pressure"),
@@ -101,7 +106,7 @@ _UNITS: dict[str, UnitInfo] = {
 def normalize_unit(unit: str) -> str:
     """Normalise a unit string as sent by the C.M.I."""
     # U+2126 is the 'real' OHM sign, but libraries expect the Greek Omega U+03A9
-    return unit.strip().replace("Ω", "Ω")
+    return unit.strip().replace(_OHM_SIGN, _OMEGA)
 
 
 def get_unit_info(unit: str | None) -> UnitInfo:
