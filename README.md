@@ -77,6 +77,10 @@ uv pip install homeassistant==2026.10.4 pytest-homeassistant-custom-component==0
 python -m pytest
 ```
 
+To also run a read-only smoke test against a real C.M.I. test instance, copy
+`test_config.example.json` to `test_config.local.json` (git-ignored) and fill in host, credentials and
+page ID. Without that file the live test is skipped and the dev setup uses the local fake C.M.I.
+
 The tests run against **synthetic** HTML pages that follow the structure expected by the Java code.
 The port has not yet been verified against a real C.M.I.; please test with
 `logger: custom_components.ta_cmi_pages: debug` and report pages that deviate.

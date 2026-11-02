@@ -88,6 +88,14 @@ python -m pytest                        # full suite
 A parallel directory `../ha-dev/` (not part of this repo) runs Home Assistant 2026.10.4 with this
 component symlinked in, plus a fake C.M.I. See `../ha-dev/README.md`. Restart HA after code changes.
 
+## Test configuration
+
+- `test_config.local.json` (git-ignored, **never commit**, never print the password) holds the host,
+  credentials and page ID of a real C.M.I. *test* instance. Template: `test_config.example.json`.
+- `tests/live_config.py` loads it; if the file is missing the fake C.M.I. defaults of `../ha-dev` are used.
+- `tests/test_live.py` only reads (GET page + changer forms) and is skipped without the file. Never write
+  values to the device from automated tests.
+
 ## Git / workflow
 
 - Small, focused commits with imperative English messages (e.g. "Fix duration step for changeable

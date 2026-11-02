@@ -20,3 +20,6 @@ htmlcov/
 .idea/
 .vscode/
 .DS_Store
+
+# Local test instance credentials (never commit)
+test_config.local.json
