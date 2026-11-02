@@ -34,7 +34,8 @@ class CmiClient:
         self._session = session
         self._base = f"http://{host}/"
         # the C.M.I. expects ISO-8859-1 encoded credentials
-        self._auth = aiohttp.BasicAuth(username, password, encoding="latin1")
+        # (aiohttp.BasicAuth is deprecated, so we build the header value ourselves)
+        self._authorization = aiohttp.encode_basic_auth(username, password, encoding="latin1")
 
     async def _get(
         self,
@@ -43,7 +44,10 @@ class CmiClient:
         *,
         referer: bool = False,
     ) -> str:
-        headers = {"Accept-Language": "en"}  # we want the on/off states in english
+        headers = {
+            "Accept-Language": "en",  # we want the on/off states in english
+            "Authorization": self._authorization,
+        }
         if referer:
             headers["Referer"] = f"{self._base}schema.html"  # required by change.cgi
         try:
@@ -52,7 +56,6 @@ class CmiClient:
                     f"{self._base}{path}",
                     params=params,
                     headers=headers,
-                    auth=self._auth,
                 ) as response:
                     if response.status == 401:
                         raise CmiAuthError("Invalid username or password")

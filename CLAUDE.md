@@ -109,6 +109,9 @@ component symlinked in, plus a fake C.M.I. See `../ha-dev/README.md`. Restart HA
 - Every commit made with Claude ends with the trailer
   `Co-Authored-By: Claude <model> <noreply@anthropic.com>`; keep it on all future commits.
 
+- **Never commit or push directly to `main`.** Always work on a separate branch (e.g. `fix/<topic>`,
+  `feat/<topic>`) and push that branch only when asked. The user reviews every change before it goes to
+  `main`; merging into `main` is done by the user (or only on their explicit request).
 - Small, focused commits with imperative English messages (e.g. "Fix duration step for changeable
   fields"). Do not commit or push unless asked; do not open PRs unless asked.
 - Do not commit secrets, `.env` files or HA config dumps.

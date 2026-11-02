@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 from unittest.mock import patch
 
 import aiohttp
@@ -186,6 +187,16 @@ async def test_writing_values(hass: HomeAssistant, aioclient_mock) -> None:
     assert hass.states.get(_entity_id(hass, entry, "select", "hc1Mode")).state == "Normal"
     assert hass.states.get(_entity_id(hass, entry, "switch", "btnParty")).state == "off"
     assert hass.states.get(_entity_id(hass, entry, "time", "solarStart")).state == "07:15:00"
+
+
+async def test_requests_use_basic_auth(hass: HomeAssistant, aioclient_mock) -> None:
+    """Credentials are sent as a Basic Authorization header (latin1 encoded)."""
+    await _setup(hass, aioclient_mock)
+    expected = "Basic " + base64.b64encode(b"user:secret").decode()
+    assert aioclient_mock.mock_calls
+    assert all(
+        headers.get("Authorization") == expected for _, _, _, headers in aioclient_mock.mock_calls
+    )
 
 
 async def test_object_disappears_and_appears(hass: HomeAssistant, aioclient_mock) -> None:
