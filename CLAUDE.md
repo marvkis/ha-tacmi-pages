@@ -104,6 +104,11 @@ component symlinked in, plus a fake C.M.I. See `../ha-dev/README.md`. Restart HA
 
 ## Git / workflow
 
+- Remote: https://github.com/marvkis/ha-tacmi-pages (code owner `@marvkis`).
+- Commit identity: `Christian Niessner <marvkis@users.noreply.github.com>` (repo-local git config).
+- Every commit made with Claude ends with the trailer
+  `Co-Authored-By: Claude <model> <noreply@anthropic.com>`; keep it on all future commits.
+
 - Small, focused commits with imperative English messages (e.g. "Fix duration step for changeable
   fields"). Do not commit or push unless asked; do not open PRs unless asked.
 - Do not commit secrets, `.env` files or HA config dumps.
@@ -112,6 +117,5 @@ component symlinked in, plus a fake C.M.I. See `../ha-dev/README.md`. Restart HA
 
 ## Known open points
 
-- Not yet verified against a real C.M.I.; behaviour is based on the Java sources.
-- `documentation` / `issue_tracker` / `codeowners` in `manifest.json` still need the real GitHub
-  repository (do not invent them).
+- Only read access and a single value change have been verified against a real C.M.I. test instance;
+  the rest is based on the Java sources and the fake C.M.I. in `../ha-dev`.

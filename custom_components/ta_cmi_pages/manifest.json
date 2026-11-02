@@ -1,12 +1,12 @@
 {
   "domain": "ta_cmi_pages",
   "name": "TA C.M.I. Pages",
-  "codeowners": [],
+  "codeowners": ["@marvkis"],
   "config_flow": true,
-  "documentation": "https://github.com/OWNER/REPO",
+  "documentation": "https://github.com/marvkis/ha-tacmi-pages",
   "integration_type": "hub",
   "iot_class": "local_polling",
-  "issue_tracker": "https://github.com/OWNER/REPO/issues",
+  "issue_tracker": "https://github.com/marvkis/ha-tacmi-pages/issues",
   "requirements": [],
   "version": "0.1.0"
 }
