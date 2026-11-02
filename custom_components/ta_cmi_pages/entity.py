@@ -11,8 +11,8 @@ from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .coordinator import CmiConfigEntry, CmiCoordinator
 from .const import DOMAIN
+from .coordinator import CmiConfigEntry, CmiCoordinator
 from .parser import CmiEntry
 
 

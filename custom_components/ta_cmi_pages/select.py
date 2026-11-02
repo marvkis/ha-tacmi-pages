@@ -12,6 +12,9 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from .coordinator import CmiConfigEntry
 from .entity import CmiEntity, async_setup_dynamic_entities
 
+# writes go to the C.M.I. one at a time
+PARALLEL_UPDATES = 1
+
 
 async def async_setup_entry(
     hass: HomeAssistant,

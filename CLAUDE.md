@@ -61,8 +61,8 @@ tests/
 
 - Python 3.14+ (Home Assistant 2026.10.4 requires >= 3.14.2), `from __future__ import annotations`, full type hints, `StrEnum`/`dataclass(slots=True)`
   where it fits. Follow Home Assistant's developer guidelines and the quality scale.
-- Format and lint with Ruff (line length 100 is used in this repo); add type checking with mypy if
-  configured.
+- Format and lint with Ruff (`.ruff.toml`, line length 100): `ruff check . && ruff format .` must be clean.
+  CI (`.github/workflows/`): hassfest + HACS validation, Ruff, pytest. Dev requirements: `requirements_dev.txt`.
 - Comments explain *why*, not *what*. Do not leave commented-out code.
 - Never log credentials (password) or full URLs containing them.
 - Only add dependencies to `manifest.json` `requirements` when really needed; currently none.
@@ -95,6 +95,12 @@ component symlinked in, plus a fake C.M.I. See `../ha-dev/README.md`. Restart HA
 - `tests/live_config.py` loads it; if the file is missing the fake C.M.I. defaults of `../ha-dev` are used.
 - `tests/test_live.py` only reads (GET page + changer forms) and is skipped without the file. Never write
   values to the device from automated tests.
+
+## HACS / brand
+
+- `hacs.json` only uses documented keys (`name`, `homeassistant`, ...). `brand/icon.png` (+ `logo.png`) lives in
+  the integration folder; it is the TA logo copied from the Home Assistant brands repo (see README).
+- Platforms set `PARALLEL_UPDATES` (0 read-only, 1 for platforms that write to the C.M.I.).
 
 ## Git / workflow
 

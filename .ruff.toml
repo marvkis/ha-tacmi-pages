@@ -1,0 +1,24 @@
+target-version = "py314"
+line-length = 100
+
+[lint]
+select = [
+    "ASYNC", # flake8-async
+    "B",     # flake8-bugbear
+    "C4",    # flake8-comprehensions
+    "E",     # pycodestyle errors
+    "F",     # pyflakes
+    "I",     # isort
+    "PIE",   # flake8-pie
+    "PT",    # flake8-pytest-style
+    "RUF",   # ruff-specific
+    "SIM",   # flake8-simplify
+    "UP",    # pyupgrade
+    "W",     # pycodestyle warnings
+]
+
+[lint.flake8-pytest-style]
+fixture-parentheses = false
+
+[lint.isort]
+known-first-party = ["custom_components", "tests"]

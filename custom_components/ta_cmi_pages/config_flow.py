@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
 import logging
+from collections.abc import Mapping
 from typing import Any
 
 import voluptuous as vol
-
 from homeassistant.config_entries import (
     ConfigFlow,
     ConfigFlowResult,
@@ -47,9 +46,7 @@ USER_SCHEMA = vol.Schema(
         vol.Required(CONF_HOST): str,
         vol.Required(CONF_USERNAME): str,
         vol.Required(CONF_PASSWORD): _PASSWORD_SELECTOR,
-        vol.Required(CONF_PAGE_ID, default=1): vol.All(
-            vol.Coerce(int), vol.Range(min=1, max=256)
-        ),
+        vol.Required(CONF_PAGE_ID, default=1): vol.All(vol.Coerce(int), vol.Range(min=1, max=256)),
     }
 )
 
@@ -93,16 +90,14 @@ class CmiConfigFlow(ConfigFlow, domain=DOMAIN):
             return "cannot_connect"
         try:
             entries = parse_page(html)
-        except Exception:  # noqa: BLE001
+        except Exception:
             _LOGGER.exception("Unexpected error parsing the API page")
             return "unknown"
         if not entries:
             return "no_entries"
         return None
 
-    async def async_step_user(
-        self, user_input: dict[str, Any] | None = None
-    ) -> ConfigFlowResult:
+    async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Handle the initial step."""
         errors: dict[str, str] = {}
         if user_input is not None:
@@ -115,10 +110,7 @@ class CmiConfigFlow(ConfigFlow, domain=DOMAIN):
                 errors["base"] = error
             else:
                 return self.async_create_entry(
-                    title=(
-                        f"C.M.I. {user_input[CONF_HOST]} "
-                        f"(page {user_input[CONF_PAGE_ID]})"
-                    ),
+                    title=(f"C.M.I. {user_input[CONF_HOST]} (page {user_input[CONF_PAGE_ID]})"),
                     data=user_input,
                 )
 
@@ -128,9 +120,7 @@ class CmiConfigFlow(ConfigFlow, domain=DOMAIN):
             errors=errors,
         )
 
-    async def async_step_reauth(
-        self, entry_data: Mapping[str, Any]
-    ) -> ConfigFlowResult:
+    async def async_step_reauth(self, entry_data: Mapping[str, Any]) -> ConfigFlowResult:
         """Start a reauthentication flow."""
         return await self.async_step_reauth_confirm()
 
@@ -151,9 +141,7 @@ class CmiConfigFlow(ConfigFlow, domain=DOMAIN):
             step_id="reauth_confirm",
             data_schema=vol.Schema(
                 {
-                    vol.Required(
-                        CONF_USERNAME, default=entry.data[CONF_USERNAME]
-                    ): str,
+                    vol.Required(CONF_USERNAME, default=entry.data[CONF_USERNAME]): str,
                     vol.Required(CONF_PASSWORD): _PASSWORD_SELECTOR,
                 }
             ),
@@ -171,9 +159,7 @@ class CmiConfigFlow(ConfigFlow, domain=DOMAIN):
 class CmiOptionsFlow(OptionsFlowWithReload):
     """Options: poll interval."""
 
-    async def async_step_init(
-        self, user_input: dict[str, Any] | None = None
-    ) -> ConfigFlowResult:
+    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Manage the options."""
         if user_input is not None:
             return self.async_create_entry(data=user_input)

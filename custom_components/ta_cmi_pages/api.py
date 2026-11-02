@@ -1,6 +1,4 @@
-"""HTTP client for the TA C.M.I. API pages.
-
-"""
+"""HTTP client for the TA C.M.I. API pages."""
 
 from __future__ import annotations
 

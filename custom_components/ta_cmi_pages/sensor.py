@@ -12,6 +12,9 @@ from .entity import CmiEntity, async_setup_dynamic_entities
 from .parser import ValueKind
 from .units import MEASUREMENT, get_unit_info
 
+# read-only platform, the coordinator does the polling
+PARALLEL_UPDATES = 0
+
 
 async def async_setup_entry(
     hass: HomeAssistant,

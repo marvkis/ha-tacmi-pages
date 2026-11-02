@@ -85,9 +85,7 @@ async def _setup(hass: HomeAssistant, mock: AiohttpClientMocker) -> MockConfigEn
 
 
 def _entity_id(hass: HomeAssistant, entry: MockConfigEntry, platform: str, name: str) -> str:
-    entity_id = er.async_get(hass).async_get_entity_id(
-        platform, DOMAIN, f"{entry.entry_id}_{name}"
-    )
+    entity_id = er.async_get(hass).async_get_entity_id(platform, DOMAIN, f"{entry.entry_id}_{name}")
     assert entity_id is not None, f"no {platform} entity for {name}"
     return entity_id
 
@@ -196,9 +194,7 @@ async def test_object_disappears_and_appears(hass: HomeAssistant, aioclient_mock
     assert hass.states.get(pump).state == "on"
 
     reduced = API_PAGE.replace('<div id="e2">pumpOn Pump state: ON</div>', "")
-    extra = reduced.replace(
-        "</body>", '<div id="e20">newValue New value: 7.5 bar</div></body>'
-    )
+    extra = reduced.replace("</body>", '<div id="e20">newValue New value: 7.5 bar</div></body>')
     aioclient_mock.clear_requests()
     _mock_cmi(aioclient_mock, extra)
     await entry.runtime_data.async_refresh()
@@ -245,9 +241,7 @@ async def test_config_flow_success(hass: HomeAssistant, aioclient_mock) -> None:
     assert result["type"] is FlowResultType.FORM
 
     with patch("custom_components.ta_cmi_pages.async_setup_entry", return_value=True):
-        result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], USER_INPUT
-        )
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], USER_INPUT)
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["data"]["host"] == "cmi.local"  # scheme and slash stripped
     assert result["result"].unique_id == "cmi.local_4"
@@ -256,20 +250,16 @@ async def test_config_flow_success(hass: HomeAssistant, aioclient_mock) -> None:
 async def test_config_flow_errors(hass: HomeAssistant, aioclient_mock) -> None:
     url = f"{BASE}/schematic_files/4.cgi"
     cases = [
-        (dict(status=401), "invalid_auth"),
-        (dict(exc=aiohttp.ClientError), "cannot_connect"),
-        (dict(status=404), "cannot_connect"),
-        (dict(text="<html><body>empty</body></html>"), "no_entries"),
+        ({"status": 401}, "invalid_auth"),
+        ({"exc": aiohttp.ClientError}, "cannot_connect"),
+        ({"status": 404}, "cannot_connect"),
+        ({"text": "<html><body>empty</body></html>"}, "no_entries"),
     ]
     for kwargs, expected in cases:
         aioclient_mock.clear_requests()
         aioclient_mock.get(url, **kwargs)
-        result = await hass.config_entries.flow.async_init(
-            DOMAIN, context={"source": "user"}
-        )
-        result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], USER_INPUT
-        )
+        result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], USER_INPUT)
         assert result["type"] is FlowResultType.FORM, expected
         assert result["errors"] == {"base": expected}
         hass.config_entries.flow.async_abort(result["flow_id"])

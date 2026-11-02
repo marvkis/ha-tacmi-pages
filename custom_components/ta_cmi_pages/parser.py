@@ -114,11 +114,7 @@ class CmiEntry:
                 return "number"
             if p.kind is ValueKind.TIME and c.option_type is OptionType.TIME:
                 return "time"
-            if (
-                p.kind is ValueKind.TEXT
-                and c.option_type is OptionType.SELECT
-                and c.options
-            ):
+            if p.kind is ValueKind.TEXT and c.option_type is OptionType.SELECT and c.options:
                 return "select"
         return "sensor"
 
@@ -164,7 +160,7 @@ def classify_value(
             for part in text.split():
                 factor = {"d": 86400, "h": 3600, "m": 60, "s": 1}[part[-1]]
                 seconds += float(part[:-1]) * factor
-        except (ValueError, KeyError):
+        except ValueError, KeyError:
             pass
         else:
             return ValueKind.DURATION, seconds, None

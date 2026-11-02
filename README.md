@@ -15,8 +15,7 @@ object automatically, and writes changeable values back via `INCLUDE/change.cgi`
 
 ## Installation
 
-1. Copy the folder `custom_components/ta_cmi_pages` to `<config>/custom_components/`
-   (or add this repository as a custom HACS repository).
+1. Install via HACS as a custom repository (category *Integration*), or copy the folder `custom_components/ta_cmi_pages` to `<config>/custom_components/`
 2. Restart Home Assistant.
 3. *Settings → Devices & services → Add integration → "TA C.M.I. Pages"*.
 
@@ -88,6 +87,13 @@ The port has not yet been verified against a real C.M.I.; please test with
 ## License
 
 [MIT](LICENSE) © Christian Niessner
+
+## Trademarks
+
+The icon in `custom_components/ta_cmi_pages/brand/` is the Technische Alternative logo, taken from the
+[Home Assistant brands repository](https://github.com/home-assistant/brands/tree/master/custom_integrations/ta_cmi).
+It is a trademark of Technische Alternative RT GmbH and only identifies the supported device. This project is
+not affiliated with or endorsed by Technische Alternative.
 
 ## Origin
 

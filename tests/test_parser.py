@@ -13,9 +13,7 @@ import sys
 import types
 from datetime import time
 
-_PKG_DIR = (
-    pathlib.Path(__file__).resolve().parent.parent / "custom_components" / "ta_cmi_pages"
-)
+_PKG_DIR = pathlib.Path(__file__).resolve().parent.parent / "custom_components" / "ta_cmi_pages"
 _pkg = types.ModuleType("cmi_pure")
 _pkg.__path__ = [str(_PKG_DIR)]
 sys.modules["cmi_pure"] = _pkg
@@ -73,21 +71,28 @@ def test_api_page_entries():
     assert temp.description == "Collector temp"  # duplicate did not override
 
     pump = entries["pumpOn"]
-    assert pump.kind is VK.SWITCH and pump.value is True and pump.field_type is FT.READ_ONLY
+    assert pump.kind is VK.SWITCH
+    assert pump.value is True
+    assert pump.field_type is FT.READ_ONLY
 
     mode = entries["hc1Mode"]
-    assert mode.kind is VK.TEXT and mode.value == "Zeit/Auto"
+    assert mode.kind is VK.TEXT
+    assert mode.value == "Zeit/Auto"
 
     party = entries["btnParty"]
-    assert party.field_type is FT.BUTTON and party.kind is VK.SWITCH
-    assert party.value is True and party.address == "9"
+    assert party.field_type is FT.BUTTON
+    assert party.kind is VK.SWITCH
+    assert party.value is True
+    assert party.address == "9"
     assert party.description == "Party mode"
 
     boost = entries["btnBoost"]
-    assert boost.field_type is FT.BUTTON and boost.value is False
+    assert boost.field_type is FT.BUTTON
+    assert boost.value is False
 
     start = entries["solarStart"]
-    assert start.kind is VK.TIME and start.value == 6 * 60 + 30
+    assert start.kind is VK.TIME
+    assert start.value == 6 * 60 + 30
     assert start.description == "Start time"
 
     runtime = entries["runtime"]
@@ -95,7 +100,8 @@ def test_api_page_entries():
     assert runtime.value == 86400 + 2 * 3600 + 3 * 60
 
     old = entries["oldDevice"]
-    assert old.value == 21.5 and old.unit == "°C"
+    assert old.value == 21.5
+    assert old.unit == "°C"
 
     res = entries["sensorR"]
     assert res.unit == "Ω"  # the OHM sign U+2126 is normalised to Greek omega U+03A9
@@ -104,12 +110,16 @@ def test_api_page_entries():
     assert entries["price"].unit == "€"
 
     unitless = entries["unitless"]
-    assert unitless.kind is VK.NUMBER and unitless.unit is None and unitless.value == 3.2
+    assert unitless.kind is VK.NUMBER
+    assert unitless.unit is None
+    assert unitless.value == 3.2
 
     delay = entries["hc1Delay"]
-    assert delay.kind is VK.DURATION and delay.value == 5 * 60 + 30
+    assert delay.kind is VK.DURATION
+    assert delay.value == 5 * 60 + 30
 
-    assert entries["noon"].kind is VK.TIME and entries["noon"].value == 24 * 60
+    assert entries["noon"].kind is VK.TIME
+    assert entries["noon"].value == 24 * 60
 
     # like in the openHAB binding the LAST colon separates description and value
     # (only times like 12:30 are special-cased), so earlier colons stay in the description
@@ -125,7 +135,8 @@ def test_unit_info():
     assert units.get_unit_info("€").unit == "EUR"
     assert units.get_unit_info("Imp").unit is None
     unknown = units.get_unit_info("foo/bar")
-    assert unknown.unit == "foo/bar" and unknown.device_class is None
+    assert unknown.unit == "foo/bar"
+    assert unknown.device_class is None
 
 
 SELECT_PAGE = """
@@ -171,13 +182,15 @@ def test_changer_select():
 
 def test_changer_number():
     c = parser.parse_changer_page(NUMBER_PAGE, "tempCollector")
-    assert c is not None and c.option_type is parser.OptionType.NUMBER
+    assert c is not None
+    assert c.option_type is parser.OptionType.NUMBER
     assert (c.number_min, c.number_max, c.number_step) == ("5", "90", "0.5")
 
 
 def test_changer_time_parts_and_formatting():
     c = parser.parse_changer_page(TIME_PAGE, "x")
-    assert c is not None and c.option_type is parser.OptionType.TIME
+    assert c is not None
+    assert c.option_type is parser.OptionType.TIME
     assert c.time_parts == "hm"
 
     minutes = parser.parse_changer_page(DURATION_PAGE, "x")
@@ -239,7 +252,7 @@ if __name__ == "__main__":
             try:
                 fn()
                 print("ok  ", name)
-            except Exception as err:  # noqa: BLE001
+            except Exception as err:
                 failed += 1
                 print("FAIL", name, repr(err))
     raise SystemExit(1 if failed else 0)

@@ -18,6 +18,10 @@ _FALLBACK_MAX = 1_000_000.0
 _FALLBACK_STEP = 0.01
 
 
+# writes go to the C.M.I. one at a time
+PARALLEL_UPDATES = 1
+
+
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: CmiConfigEntry,
@@ -107,15 +111,12 @@ class CmiNumber(CmiEntity, NumberEntity):
         if self._is_duration:
             return duration_step(entry.changer)
         value = _to_float(entry.changer.number_step)
-        return _FALLBACK_STEP if not value else value
+        return value if value else _FALLBACK_STEP
 
     async def async_set_native_value(self, value: float) -> None:
         """Send a new value."""
         entry = self.cmi
         if entry is None or entry.changer is None:
             return
-        if self._is_duration:
-            raw = format_duration(value, entry.changer)
-        else:
-            raw = format_number(value)
+        raw = format_duration(value, entry.changer) if self._is_duration else format_number(value)
         await self.coordinator.async_send_value(self._short_name, raw, value)

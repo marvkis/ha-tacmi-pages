@@ -9,6 +9,9 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from .coordinator import CmiConfigEntry
 from .entity import CmiEntity, async_setup_dynamic_entities
 
+# read-only platform, the coordinator does the polling
+PARALLEL_UPDATES = 0
+
 
 async def async_setup_entry(
     hass: HomeAssistant,
@@ -16,9 +19,7 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Set up the binary sensors."""
-    async_setup_dynamic_entities(
-        entry, async_add_entities, "binary_sensor", CmiBinarySensor
-    )
+    async_setup_dynamic_entities(entry, async_add_entities, "binary_sensor", CmiBinarySensor)
 
 
 class CmiBinarySensor(CmiEntity, BinarySensorEntity):

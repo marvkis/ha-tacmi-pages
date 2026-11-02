@@ -12,6 +12,9 @@ from .commands import format_time_of_day, minutes_to_time
 from .coordinator import CmiConfigEntry
 from .entity import CmiEntity, async_setup_dynamic_entities
 
+# writes go to the C.M.I. one at a time
+PARALLEL_UPDATES = 1
+
 
 async def async_setup_entry(
     hass: HomeAssistant,

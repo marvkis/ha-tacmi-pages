@@ -12,6 +12,9 @@ from .commands import format_switch
 from .coordinator import CmiConfigEntry
 from .entity import CmiEntity, async_setup_dynamic_entities
 
+# writes go to the C.M.I. one at a time
+PARALLEL_UPDATES = 1
+
 
 async def async_setup_entry(
     hass: HomeAssistant,
@@ -35,12 +38,8 @@ class CmiSwitch(CmiEntity, SwitchEntity):
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Turn the switch on."""
-        await self.coordinator.async_send_value(
-            self._short_name, format_switch(True), True
-        )
+        await self.coordinator.async_send_value(self._short_name, format_switch(True), True)
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Turn the switch off."""
-        await self.coordinator.async_send_value(
-            self._short_name, format_switch(False), False
-        )
+        await self.coordinator.async_send_value(self._short_name, format_switch(False), False)

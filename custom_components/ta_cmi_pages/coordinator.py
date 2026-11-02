@@ -5,10 +5,10 @@ Cyclic polling and parsing of the API pages
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
-from datetime import timedelta
 import logging
 import time
+from dataclasses import dataclass, replace
+from datetime import timedelta
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_SCAN_INTERVAL
@@ -49,9 +49,7 @@ class CmiCoordinator(DataUpdateCoordinator[dict[str, CmiEntry]]):
 
     config_entry: CmiConfigEntry
 
-    def __init__(
-        self, hass: HomeAssistant, entry: CmiConfigEntry, client: CmiClient
-    ) -> None:
+    def __init__(self, hass: HomeAssistant, entry: CmiConfigEntry, client: CmiClient) -> None:
         super().__init__(
             hass,
             _LOGGER,
@@ -70,9 +68,7 @@ class CmiCoordinator(DataUpdateCoordinator[dict[str, CmiEntry]]):
     async def _async_update_data(self) -> dict[str, CmiEntry]:
         started = time.monotonic()
         try:
-            html = await self.client.async_get_page(
-                self.config_entry.data[CONF_PAGE_ID]
-            )
+            html = await self.client.async_get_page(self.config_entry.data[CONF_PAGE_ID])
             parsed = parse_page(html)
             result: dict[str, CmiEntry] = {}
             for entry in parsed:
@@ -136,15 +132,11 @@ class CmiCoordinator(DataUpdateCoordinator[dict[str, CmiEntry]]):
             self.config_entry.async_start_reauth(self.hass)
             raise HomeAssistantError(f"Authentication failed: {err}") from err
         except CmiConnectionError as err:
-            raise HomeAssistantError(
-                f"Error sending {raw_value} for {short_name}: {err}"
-            ) from err
+            raise HomeAssistantError(f"Error sending {raw_value} for {short_name}: {err}") from err
 
         # update ok, we update the state (the data may have changed meanwhile)
         current = dict(self.data or {})
         latest = current.get(short_name)
         if latest is not None:
-            current[short_name] = replace(
-                latest, parsed=replace(latest.parsed, value=new_value)
-            )
+            current[short_name] = replace(latest, parsed=replace(latest.parsed, value=new_value))
             self.async_set_updated_data(current)
