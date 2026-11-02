@@ -59,7 +59,7 @@ tests/
 
 ## Coding conventions
 
-- Python 3.13+, `from __future__ import annotations`, full type hints, `StrEnum`/`dataclass(slots=True)`
+- Python 3.14+ (Home Assistant 2026.10.4 requires >= 3.14.2), `from __future__ import annotations`, full type hints, `StrEnum`/`dataclass(slots=True)`
   where it fits. Follow Home Assistant's developer guidelines and the quality scale.
 - Format and lint with Ruff (line length 100 is used in this repo); add type checking with mypy if
   configured.
@@ -73,7 +73,8 @@ tests/
 
 ```bash
 python -m pytest tests/test_parser.py   # pure modules, no HA required
-pip install pytest-homeassistant-custom-component
+uv venv --python 3.14 --managed-python .venv && source .venv/bin/activate
+uv pip install homeassistant==2026.10.4 pytest-homeassistant-custom-component==0.13.375 pytest-asyncio aioresponses
 python -m pytest                        # full suite
 ```
 
@@ -81,6 +82,11 @@ python -m pytest                        # full suite
 - Tests use synthetic HTML fixtures; do not commit real credentials, hostnames or IPs from a user's
   C.M.I.
 - Run the tests before committing and report failures honestly.
+
+## Manual testing with a real Home Assistant
+
+A parallel directory `../ha-dev/` (not part of this repo) runs Home Assistant 2026.10.4 with this
+component symlinked in, plus a fake C.M.I. See `../ha-dev/README.md`. Restart HA after code changes.
 
 ## Git / workflow
 

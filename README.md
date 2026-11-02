@@ -72,7 +72,8 @@ The integrations use different domains (`ta_cmi_pages`, `ta_cmi`, `ta_coe`) and 
 python -m pytest tests/test_parser.py
 
 # full suite (installs the Home Assistant test framework)
-pip install pytest-homeassistant-custom-component
+uv venv --python 3.14 --managed-python .venv && source .venv/bin/activate
+uv pip install homeassistant==2026.10.4 pytest-homeassistant-custom-component==0.13.375 pytest-asyncio aioresponses
 python -m pytest
 ```
 
