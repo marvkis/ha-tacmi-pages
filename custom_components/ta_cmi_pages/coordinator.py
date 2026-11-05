@@ -10,7 +10,7 @@ import time
 from dataclasses import dataclass, replace
 from datetime import timedelta
 
-from homeassistant.config_entries import ConfigEntry
+from homeassistant.config_entries import ConfigEntry, ConfigSubentry
 from homeassistant.const import CONF_SCAN_INTERVAL
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
@@ -34,7 +34,16 @@ from .parser import (
 
 _LOGGER = logging.getLogger(__name__)
 
-type CmiConfigEntry = ConfigEntry[CmiCoordinator]
+
+@dataclass(slots=True)
+class CmiRuntime:
+    """Runtime data of a C.M.I. entry: one shared client, one coordinator per page."""
+
+    client: CmiClient
+    coordinators: dict[str, CmiCoordinator]
+
+
+type CmiConfigEntry = ConfigEntry[CmiRuntime]
 
 
 @dataclass(slots=True)
@@ -45,20 +54,27 @@ class _ChangerCache:
 
 
 class CmiCoordinator(DataUpdateCoordinator[dict[str, CmiEntry]]):
-    """Polls the API page and holds the current entries by short name."""
+    """Polls one API page and holds the current entries by short name."""
 
     config_entry: CmiConfigEntry
 
-    def __init__(self, hass: HomeAssistant, entry: CmiConfigEntry, client: CmiClient) -> None:
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        entry: CmiConfigEntry,
+        subentry: ConfigSubentry,
+        client: CmiClient,
+    ) -> None:
         super().__init__(
             hass,
             _LOGGER,
             config_entry=entry,
-            name=f"{DOMAIN} {entry.title}",
+            name=f"{DOMAIN} {entry.title} {subentry.title}",
             update_interval=timedelta(
-                seconds=entry.options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)
+                seconds=subentry.data.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)
             ),
         )
+        self.subentry = subentry
         self.client = client
         self._changers: dict[str, _ChangerCache] = {}
         # monotonic time of the last command sent per entry (de-bounce for polls
@@ -68,7 +84,7 @@ class CmiCoordinator(DataUpdateCoordinator[dict[str, CmiEntry]]):
     async def _async_update_data(self) -> dict[str, CmiEntry]:
         started = time.monotonic()
         try:
-            html = await self.client.async_get_page(self.config_entry.data[CONF_PAGE_ID])
+            html = await self.client.async_get_page(self.subentry.data[CONF_PAGE_ID])
             parsed = parse_page(html)
             result: dict[str, CmiEntry] = {}
             for entry in parsed:

@@ -54,7 +54,14 @@ tests/
   `CmiCoordinator.async_send_value`.
 - Translate client errors at the coordinator boundary: `CmiAuthError` -> `ConfigEntryAuthFailed` /
   reauth, `CmiConnectionError` -> `UpdateFailed` / `HomeAssistantError`.
-- Use `entry.runtime_data` (typed via `CmiConfigEntry`), not `hass.data[DOMAIN]`.
+- Use `entry.runtime_data` (typed via `CmiConfigEntry`, a `CmiRuntime`), not `hass.data[DOMAIN]`.
+- Structure: one config entry = one C.M.I. connection (host, user, password). Every API page is a config
+  **subentry** of type `page` (`page_id`, `scan_interval`, title = device name) with its own
+  `CmiCoordinator` and its own device. One `CmiClient` per entry is shared by all page coordinators; it
+  serialises requests with a lock. Entities are added with `config_subentry_id`, unique id
+  `<subentry_id>_<object name>`.
+- Entry changes (subentry add/remove/reconfigure, credentials) reload the entry through an update
+  listener; therefore flows use `async_update_and_abort`, never `async_update_reload_and_abort`.
 - License is MIT (`LICENSE`). Do not add third-party code with an incompatible license.
 
 ## Coding conventions

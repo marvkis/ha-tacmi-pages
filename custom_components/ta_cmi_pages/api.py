@@ -32,6 +32,8 @@ class CmiClient:
         password: str,
     ) -> None:
         self._session = session
+        # the C.M.I. web server is slow: requests of all pages go through one at a time
+        self._lock = asyncio.Lock()
         self._base = f"http://{host}/"
         # the C.M.I. expects ISO-8859-1 encoded credentials
         # (aiohttp.BasicAuth is deprecated, so we build the header value ourselves)
@@ -51,26 +53,33 @@ class CmiClient:
         if referer:
             headers["Referer"] = f"{self._base}schema.html"  # required by change.cgi
         try:
-            async with asyncio.timeout(REQUEST_TIMEOUT):
-                async with self._session.get(
+            async with (
+                self._lock,
+                asyncio.timeout(REQUEST_TIMEOUT),
+                self._session.get(
                     f"{self._base}{path}",
                     params=params,
                     headers=headers,
-                ) as response:
-                    if response.status == 401:
-                        raise CmiAuthError("Invalid username or password")
-                    if response.status >= 400:
-                        raise CmiConnectionError(f"HTTP {response.status} for {path}")
-                    raw = await response.read()
-                    # the C.M.I. sometimes doesn't return a valid encoding - it
-                    # then defaults to UTF-8 instead of ISO
-                    charset = response.charset or "utf-8"
+                ) as response,
+            ):
+                if response.status == 401:
+                    raise CmiAuthError("Invalid username or password")
+                if response.status >= 400:
+                    raise CmiConnectionError(f"HTTP {response.status} for {path}")
+                raw = await response.read()
+                # the C.M.I. sometimes doesn't return a valid encoding - it
+                # then defaults to UTF-8 instead of ISO
+                charset = response.charset or "utf-8"
         except (aiohttp.ClientError, TimeoutError) as err:
             raise CmiConnectionError(f"Error talking to the C.M.I.: {err}") from err
         try:
             return raw.decode(charset, errors="replace")
         except LookupError:
             return raw.decode("utf-8", errors="replace")
+
+    async def async_test_connection(self) -> None:
+        """Check host and credentials without needing a page (GET / is authenticated)."""
+        await self._get("")
 
     async def async_get_page(self, page_id: int) -> str:
         """Fetch the API page."""

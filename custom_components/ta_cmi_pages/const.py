@@ -8,6 +8,9 @@ DOMAIN = "ta_cmi_pages"
 
 CONF_PAGE_ID = "page_id"
 
+# config subentry type: one API page of a C.M.I.
+SUBENTRY_TYPE_PAGE = "page"
+
 DEFAULT_SCAN_INTERVAL = 10  # seconds
 MIN_SCAN_INTERVAL = 1
 MAX_SCAN_INTERVAL = 300

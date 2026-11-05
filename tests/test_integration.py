@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import base64
-from unittest.mock import patch
+from datetime import timedelta
 
 import aiohttp
-from homeassistant.config_entries import ConfigEntryState
+from homeassistant.config_entries import ConfigEntryState, ConfigSubentryData
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
@@ -52,8 +53,18 @@ DURATION_PAGE = """
 """
 
 
+PAGE2 = """
+<html><body>
+<div id="b1">boilerTemp Boiler temp: 55.0 &deg;C</div>
+<div id="b2" class="changex2" adresse="1234">boilerSet Boiler set point: 60.0 &deg;C</div>
+</body></html>
+"""
+
+
 def _mock_cmi(mock: AiohttpClientMocker, page: str = API_PAGE) -> None:
+    mock.get(f"{BASE}/", text="<html></html>")  # connection test
     mock.get(f"{BASE}/schematic_files/4.cgi", text=page)
+    mock.get(f"{BASE}/schematic_files/5.cgi", text=PAGE2)
     mock.get(f"{BASE}/INCLUDE/changerx2.cgi?sadrx2=1234", text=NUMBER_PAGE)
     mock.get(f"{BASE}/INCLUDE/changerx2.cgi?sadrx2=77", text=SELECT_PAGE)
     mock.get(f"{BASE}/INCLUDE/changerx2.cgi?sadrx2=55", text=TIME_PAGE)
@@ -62,31 +73,44 @@ def _mock_cmi(mock: AiohttpClientMocker, page: str = API_PAGE) -> None:
     mock.get(f"{BASE}/INCLUDE/change.cgi", text="ok")
 
 
-def _entry() -> MockConfigEntry:
-    return MockConfigEntry(
-        domain=DOMAIN,
-        title="C.M.I. cmi.local (page 4)",
-        unique_id="cmi.local_4",
-        data={
-            "host": "cmi.local",
-            "username": "user",
-            "password": "secret",
-            "page_id": 4,
-        },
+def _page(page_id: int, scan_interval: int = 10, title: str | None = None) -> ConfigSubentryData:
+    return ConfigSubentryData(
+        data={"page_id": page_id, "scan_interval": scan_interval},
+        subentry_id=f"page{page_id}",
+        subentry_type="page",
+        title=title or f"Page {page_id}",
+        unique_id=str(page_id),
     )
 
 
-async def _setup(hass: HomeAssistant, mock: AiohttpClientMocker) -> MockConfigEntry:
+def _entry(pages: tuple[ConfigSubentryData, ...] | None = None) -> MockConfigEntry:
+    return MockConfigEntry(
+        domain=DOMAIN,
+        version=2,
+        title="C.M.I. cmi.local",
+        unique_id="cmi.local",
+        data={"host": "cmi.local", "username": "user", "password": "secret"},
+        subentries_data=[_page(4)] if pages is None else list(pages),
+    )
+
+
+async def _setup(
+    hass: HomeAssistant,
+    mock: AiohttpClientMocker,
+    pages: tuple[ConfigSubentryData, ...] | None = None,
+) -> MockConfigEntry:
     _mock_cmi(mock)
-    entry = _entry()
+    entry = _entry(pages)
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     return entry
 
 
-def _entity_id(hass: HomeAssistant, entry: MockConfigEntry, platform: str, name: str) -> str:
-    entity_id = er.async_get(hass).async_get_entity_id(platform, DOMAIN, f"{entry.entry_id}_{name}")
+def _entity_id(
+    hass: HomeAssistant, entry: MockConfigEntry, platform: str, name: str, page: str = "page4"
+) -> str:
+    entity_id = er.async_get(hass).async_get_entity_id(platform, DOMAIN, f"{page}_{name}")
     assert entity_id is not None, f"no {platform} entity for {name}"
     return entity_id
 
@@ -208,7 +232,7 @@ async def test_object_disappears_and_appears(hass: HomeAssistant, aioclient_mock
     extra = reduced.replace("</body>", '<div id="e20">newValue New value: 7.5 bar</div></body>')
     aioclient_mock.clear_requests()
     _mock_cmi(aioclient_mock, extra)
-    await entry.runtime_data.async_refresh()
+    await entry.runtime_data.coordinators["page4"].async_refresh()
     await hass.async_block_till_done()
 
     assert hass.states.get(pump).state == "unavailable"
@@ -238,12 +262,7 @@ async def test_connection_failure_retries(hass: HomeAssistant, aioclient_mock) -
     assert entry.state is ConfigEntryState.SETUP_RETRY
 
 
-USER_INPUT = {
-    "host": "http://cmi.local/",
-    "username": "user",
-    "password": "secret",
-    "page_id": 4,
-}
+USER_INPUT = {"host": "http://cmi.local/", "username": "user", "password": "secret"}
 
 
 async def test_config_flow_success(hass: HomeAssistant, aioclient_mock) -> None:
@@ -251,24 +270,23 @@ async def test_config_flow_success(hass: HomeAssistant, aioclient_mock) -> None:
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
     assert result["type"] is FlowResultType.FORM
 
-    with patch("custom_components.ta_cmi_pages.async_setup_entry", return_value=True):
-        result = await hass.config_entries.flow.async_configure(result["flow_id"], USER_INPUT)
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], USER_INPUT)
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["data"]["host"] == "cmi.local"  # scheme and slash stripped
-    assert result["result"].unique_id == "cmi.local_4"
+    assert result["result"].unique_id == "cmi.local"
+    assert result["title"] == "C.M.I. cmi.local"
+    assert "page_id" not in result["data"]  # pages are subentries
 
 
 async def test_config_flow_errors(hass: HomeAssistant, aioclient_mock) -> None:
-    url = f"{BASE}/schematic_files/4.cgi"
     cases = [
         ({"status": 401}, "invalid_auth"),
         ({"exc": aiohttp.ClientError}, "cannot_connect"),
         ({"status": 404}, "cannot_connect"),
-        ({"text": "<html><body>empty</body></html>"}, "no_entries"),
     ]
     for kwargs, expected in cases:
         aioclient_mock.clear_requests()
-        aioclient_mock.get(url, **kwargs)
+        aioclient_mock.get(f"{BASE}/", **kwargs)
         result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
         result = await hass.config_entries.flow.async_configure(result["flow_id"], USER_INPUT)
         assert result["type"] is FlowResultType.FORM, expected
@@ -283,3 +301,174 @@ async def test_config_flow_duplicate(hass: HomeAssistant, aioclient_mock) -> Non
     result = await hass.config_entries.flow.async_configure(result["flow_id"], USER_INPUT)
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "already_configured"
+
+
+async def test_pages_get_own_devices_and_intervals(hass: HomeAssistant, aioclient_mock) -> None:
+    entry = await _setup(hass, aioclient_mock, (_page(4, 10, "Heating"), _page(5, 30, "Boiler")))
+    assert entry.state is ConfigEntryState.LOADED
+
+    coordinators = entry.runtime_data.coordinators
+    assert coordinators["page4"].update_interval == timedelta(seconds=10)
+    assert coordinators["page5"].update_interval == timedelta(seconds=30)
+    assert coordinators["page4"].client is coordinators["page5"].client  # one shared connection
+
+    device_registry = dr.async_get(hass)
+    heating = device_registry.async_get_device_by_identifier((DOMAIN, "page4"), entry.entry_id)
+    boiler = device_registry.async_get_device_by_identifier((DOMAIN, "page5"), entry.entry_id)
+    assert heating is not None
+    assert boiler is not None
+    assert heating.id != boiler.id
+    assert heating.name == "Heating"
+    assert boiler.name == "Boiler"
+
+    entity_registry = er.async_get(hass)
+    boiler_temp = entity_registry.async_get(
+        _entity_id(hass, entry, "sensor", "boilerTemp", page="page5")
+    )
+    assert boiler_temp.device_id == boiler.id
+    pump = entity_registry.async_get(_entity_id(hass, entry, "binary_sensor", "pumpOn"))
+    assert pump.device_id == heating.id
+
+
+async def test_add_page_with_subentry_flow(hass: HomeAssistant, aioclient_mock) -> None:
+    entry = await _setup(hass, aioclient_mock)
+    result = await hass.config_entries.subentries.async_init(
+        (entry.entry_id, "page"), context={"source": "user"}
+    )
+    assert result["type"] is FlowResultType.FORM
+
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"], {"page_id": 5, "name": "Boiler", "scan_interval": 30}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+
+    subentry = next(s for s in entry.subentries.values() if s.unique_id == "5")
+    assert subentry.title == "Boiler"
+    assert subentry.data == {"page_id": 5, "scan_interval": 30}
+    # the entry was reloaded and the new page has its own coordinator and device
+    coordinator = entry.runtime_data.coordinators[subentry.subentry_id]
+    assert coordinator.update_interval == timedelta(seconds=30)
+    assert dr.async_get(hass).async_get_device_by_identifier(
+        (DOMAIN, subentry.subentry_id), entry.entry_id
+    )
+
+
+async def test_add_page_default_name_and_errors(hass: HomeAssistant, aioclient_mock) -> None:
+    entry = await _setup(hass, aioclient_mock)
+
+    # page that is already configured
+    result = await hass.config_entries.subentries.async_init(
+        (entry.entry_id, "page"), context={"source": "user"}
+    )
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"], {"page_id": 4, "scan_interval": 10}
+    )
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+
+    # page that does not exist / is empty
+    aioclient_mock.get(f"{BASE}/schematic_files/9.cgi", status=404)
+    aioclient_mock.get(f"{BASE}/schematic_files/8.cgi", text="<html><body>empty</body></html>")
+    for page_id, expected in ((9, "cannot_connect"), (8, "no_entries")):
+        result = await hass.config_entries.subentries.async_init(
+            (entry.entry_id, "page"), context={"source": "user"}
+        )
+        result = await hass.config_entries.subentries.async_configure(
+            result["flow_id"], {"page_id": page_id, "scan_interval": 10}
+        )
+        assert result["type"] is FlowResultType.FORM
+        assert result["errors"] == {"base": expected}
+        hass.config_entries.subentries.async_abort(result["flow_id"])
+
+    # no name given -> default title
+    result = await hass.config_entries.subentries.async_init(
+        (entry.entry_id, "page"), context={"source": "user"}
+    )
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"], {"page_id": 5, "scan_interval": 10}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["title"] == "Page 5"
+
+
+async def test_reconfigure_page(hass: HomeAssistant, aioclient_mock) -> None:
+    entry = await _setup(hass, aioclient_mock)
+    result = await hass.config_entries.subentries.async_init(
+        (entry.entry_id, "page"), context={"source": "reconfigure", "subentry_id": "page4"}
+    )
+    assert result["type"] is FlowResultType.FORM
+
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"], {"name": "Heating circuit", "scan_interval": 60}
+    )
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reconfigure_successful"
+    await hass.async_block_till_done()
+
+    assert entry.subentries["page4"].title == "Heating circuit"
+    assert entry.subentries["page4"].data == {"page_id": 4, "scan_interval": 60}
+    assert entry.runtime_data.coordinators["page4"].update_interval == timedelta(seconds=60)
+    device = dr.async_get(hass).async_get_device_by_identifier((DOMAIN, "page4"), entry.entry_id)
+    assert device.name == "Heating circuit"
+
+
+async def test_reconfigure_connection(hass: HomeAssistant, aioclient_mock) -> None:
+    entry = await _setup(hass, aioclient_mock, (_page(4), _page(5)))
+    result = await entry.start_reconfigure_flow(hass)
+    assert result["type"] is FlowResultType.FORM
+
+    aioclient_mock.clear_requests()
+    _mock_cmi(aioclient_mock)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"host": "cmi.local", "username": "admin", "password": "new"}
+    )
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reconfigure_successful"
+    await hass.async_block_till_done()
+
+    assert entry.data["username"] == "admin"
+    assert entry.data["password"] == "new"
+    # all pages use the new credentials after the reload
+    expected = "Basic " + base64.b64encode(b"admin:new").decode()
+    page_requests = [
+        headers
+        for _, url, _, headers in aioclient_mock.mock_calls
+        if url.path.startswith("/schematic_files/")
+    ]
+    assert len(page_requests) >= 2
+    assert all(h.get("Authorization") == expected for h in page_requests)
+
+
+async def test_reauth_updates_credentials_for_all_pages(
+    hass: HomeAssistant, aioclient_mock
+) -> None:
+    entry = await _setup(hass, aioclient_mock, (_page(4), _page(5)))
+    result = await entry.start_reauth_flow(hass)
+    assert result["step_id"] == "reauth_confirm"
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"username": "user", "password": "changed"}
+    )
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reauth_successful"
+    assert entry.data["password"] == "changed"
+
+
+async def test_removing_a_page_removes_its_device(hass: HomeAssistant, aioclient_mock) -> None:
+    entry = await _setup(hass, aioclient_mock, (_page(4), _page(5)))
+    device_registry = dr.async_get(hass)
+    assert device_registry.async_get_device_by_identifier((DOMAIN, "page5"), entry.entry_id)
+
+    hass.config_entries.async_remove_subentry(entry, "page5")
+    await hass.async_block_till_done()
+
+    assert device_registry.async_get_device_by_identifier((DOMAIN, "page5"), entry.entry_id) is None
+    assert device_registry.async_get_device_by_identifier((DOMAIN, "page4"), entry.entry_id)
+    assert set(entry.runtime_data.coordinators) == {"page4"}
+
+
+async def test_entry_without_pages_loads(hass: HomeAssistant, aioclient_mock) -> None:
+    entry = await _setup(hass, aioclient_mock, ())
+    assert entry.state is ConfigEntryState.LOADED
+    assert entry.runtime_data.coordinators == {}

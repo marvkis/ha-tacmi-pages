@@ -28,14 +28,15 @@ class CmiEntity(CoordinatorEntity[CmiCoordinator]):
         super().__init__(coordinator)
         self._short_name = short_name
         entry = coordinator.config_entry
-        self._attr_unique_id = f"{entry.entry_id}_{short_name}"
+        subentry = coordinator.subentry
+        self._attr_unique_id = f"{subentry.subentry_id}_{short_name}"
         first = (coordinator.data or {}).get(short_name)
         self._attr_name = (
             first.parsed.description if first and first.parsed.description else short_name
         )
         self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, entry.entry_id)},
-            name=entry.title,
+            identifiers={(DOMAIN, subentry.subentry_id)},
+            name=subentry.title,
             manufacturer="Technische Alternative",
             model="C.M.I. API Page",
             configuration_url=f"http://{entry.data[CONF_HOST]}/",
@@ -66,11 +67,25 @@ def async_setup_dynamic_entities(
     platform_name: str,
     factory: Callable[[CmiCoordinator, str], CmiEntity],
 ) -> None:
-    """Create entities now and whenever new objects show up on the API page.
+    """Create entities now and whenever new objects show up on an API page.
 
-    New objects appear as new entities on the next poll.
+    Every page (config subentry) has its own coordinator and device. New objects
+    appear as new entities on the next poll of their page.
     """
-    coordinator = entry.runtime_data
+    for subentry_id, coordinator in entry.runtime_data.coordinators.items():
+        _setup_page_entities(
+            entry, async_add_entities, platform_name, factory, subentry_id, coordinator
+        )
+
+
+def _setup_page_entities(
+    entry: CmiConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
+    platform_name: str,
+    factory: Callable[[CmiCoordinator, str], CmiEntity],
+    subentry_id: str,
+    coordinator: CmiCoordinator,
+) -> None:
     known: set[str] = set()
 
     @callback
@@ -81,7 +96,7 @@ def async_setup_dynamic_entities(
                 known.add(name)
                 new.append(factory(coordinator, name))
         if new:
-            async_add_entities(new)
+            async_add_entities(new, config_subentry_id=subentry_id)
 
     _add_new()
     entry.async_on_unload(coordinator.async_add_listener(_add_new))

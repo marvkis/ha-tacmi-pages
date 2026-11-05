@@ -17,8 +17,10 @@ It is not affiliated with or endorsed by Technische Alternative.
   (sensor, binary sensor, number, select, switch, time).
 - Writes changeable values back to the C.M.I.
 - Picks up new and removed objects at the next polling cycle, no reconfiguration needed.
-- Several API pages and several C.M.I. devices, each as its own entry.
-- Configurable polling interval (default 10 s), re-authentication flow, English and German UI.
+- Connect a C.M.I. once, then add as many API pages as you like. Every page becomes its own device
+  with its own polling interval (default 10 s).
+- Several C.M.I. devices, each as its own entry.
+- Central re-authentication and reconfiguration of the connection, English and German UI.
 
 ## Requirements
 
@@ -58,16 +60,32 @@ Starting with Home Assistant 2026.11, HACS is built in as the **Marketplace**.
 
 ## Configuration
 
-Go to **Settings → Devices & services → Add integration**, search for **TA C.M.I. Pages** and enter:
+The C.M.I. is connected once; the API pages are added to that connection afterwards.
+
+**1. Connect the C.M.I.** Go to **Settings → Devices & services → Add integration**, search for
+**TA C.M.I. Pages** and enter:
 
 | Field | Description |
 |---|---|
 | Host | Host name or IP address of the C.M.I. |
 | Username / Password | Credentials of a C.M.I. user |
-| API page ID | The number in parentheses in the page overview of the TA-Designer (1-256) |
 
-The polling interval (default 10 s) can be changed afterwards in the integration's options. To use
-several pages or several C.M.I. devices, add the integration once per page.
+**2. Add pages.** On the integration card of the C.M.I. select **Add page** and enter:
+
+| Field | Description |
+|---|---|
+| API page ID | The number in parentheses in the page overview of the TA-Designer (1-256) |
+| Name | Optional, used as the device name (default `Page <ID>`) |
+| Poll interval | Seconds between two polls of this page (default 10 s, 1-300 s) |
+
+Every page becomes its own device. Name and poll interval can be changed later via the three-dot menu of the
+page (**Reconfigure**); the page can be removed there as well. Host and credentials are changed once for
+all pages via **Reconfigure** of the C.M.I. entry itself. All requests to one C.M.I. are sent one at a
+time, so several pages do not overload it.
+
+> **Note**
+> Earlier development builds had one entry per page. If you used one, remove the old entry and set up the C.M.I.
+> again; entity IDs change because the entities now belong to the page devices.
 
 ## Preparing the API page in the TA-Designer
 

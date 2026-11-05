@@ -2,17 +2,27 @@
   "config": {
     "step": {
       "user": {
-        "title": "TA C.M.I. Pages",
-        "description": "Verbindung zu einer „API-Seite“ eines Technische Alternative C.M.I. Die Seite muss auf dem C.M.I. existieren und bereitgestellt sein; ihre Objekte werden zu Entitäten.",
+        "title": "Mit einem C.M.I. verbinden",
+        "description": "Gib die Verbindungsdaten deines Technische Alternative C.M.I. einmalig an. API-Seiten werden danach hinzugefügt („Seite hinzufügen“), jede mit eigenem Abfrageintervall und eigenem Gerät.",
         "data": {
           "host": "Host",
           "username": "Benutzername",
-          "password": "Passwort",
-          "page_id": "ID der API-Seite"
+          "password": "Passwort"
         },
         "data_description": {
-          "host": "Hostname oder IP-Adresse des C.M.I.",
-          "page_id": "Die Nummer in Klammern in der Seitenübersicht des TA-Designers (1-256)."
+          "host": "Hostname oder IP-Adresse des C.M.I."
+        }
+      },
+      "reconfigure": {
+        "title": "C.M.I.-Verbindung ändern",
+        "description": "Host und Zugangsdaten gelten für alle API-Seiten dieses C.M.I.",
+        "data": {
+          "host": "Host",
+          "username": "Benutzername",
+          "password": "Passwort"
+        },
+        "data_description": {
+          "host": "Hostname oder IP-Adresse des C.M.I."
         }
       },
       "reauth_confirm": {
@@ -25,23 +35,53 @@
       }
     },
     "error": {
-      "cannot_connect": "Verbindung zum C.M.I. fehlgeschlagen oder die API-Seite existiert nicht.",
+      "cannot_connect": "Verbindung zum C.M.I. fehlgeschlagen.",
       "invalid_auth": "Benutzername oder Passwort ungültig.",
-      "no_entries": "Die Seite wurde geladen, enthält aber keine verwertbaren Objekte. API-Seiten-ID und Objektbeschriftungen (<Name> <Beschreibung>: ) prüfen.",
       "unknown": "Unerwarteter Fehler."
     },
     "abort": {
-      "already_configured": "Diese API-Seite ist bereits eingerichtet.",
-      "reauth_successful": "Die erneute Anmeldung war erfolgreich."
+      "already_configured": "Dieses C.M.I. ist bereits eingerichtet.",
+      "reauth_successful": "Die erneute Anmeldung war erfolgreich.",
+      "reconfigure_successful": "Die Verbindung wurde aktualisiert."
     }
   },
-  "options": {
-    "step": {
-      "init": {
-        "title": "TA C.M.I. Pages",
-        "data": {
-          "scan_interval": "Abfrageintervall (Sekunden)"
+  "config_subentries": {
+    "page": {
+      "initiate_flow": {
+        "user": "Seite hinzufügen"
+      },
+      "entry_type": "API-Seite",
+      "step": {
+        "user": {
+          "title": "API-Seite hinzufügen",
+          "description": "Jede API-Seite wird ein eigenes Gerät.",
+          "data": {
+            "page_id": "ID der API-Seite",
+            "name": "Name",
+            "scan_interval": "Abfrageintervall (Sekunden)"
+          },
+          "data_description": {
+            "page_id": "Die Nummer in Klammern in der Seitenübersicht des TA-Designers (1-256).",
+            "name": "Optional. Wird als Gerätename verwendet, Standard „Page <ID>“."
+          }
+        },
+        "reconfigure": {
+          "title": "API-Seite {page_id} ändern",
+          "data": {
+            "name": "Name",
+            "scan_interval": "Abfrageintervall (Sekunden)"
+          }
         }
+      },
+      "error": {
+        "cannot_connect": "Verbindung zum C.M.I. fehlgeschlagen oder die API-Seite existiert nicht.",
+        "invalid_auth": "Benutzername oder Passwort ungültig.",
+        "no_entries": "Die Seite wurde geladen, enthält aber keine verwertbaren Objekte. API-Seiten-ID und Objektbeschriftungen (<Name> <Beschreibung>: ) prüfen.",
+        "unknown": "Unerwarteter Fehler."
+      },
+      "abort": {
+        "already_configured": "Diese API-Seite ist bereits eingerichtet.",
+        "reconfigure_successful": "Die API-Seite wurde aktualisiert."
       }
     }
   }
