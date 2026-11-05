@@ -18,6 +18,9 @@ from .coordinator import CmiConfigEntry, CmiCoordinator, CmiRuntime
 
 async def async_setup_entry(hass: HomeAssistant, entry: CmiConfigEntry) -> bool:
     """Set up a C.M.I. connection with one coordinator per API page."""
+    # Reload when pages are added/removed/changed or the credentials are updated. Registered
+    # before the pages are read, so a change during the setup cannot get lost.
+    entry.async_on_unload(entry.add_update_listener(_async_reload_on_update))
     client = CmiClient(
         async_get_clientsession(hass),
         entry.data[CONF_HOST],
@@ -34,8 +37,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: CmiConfigEntry) -> bool:
     entry.runtime_data = CmiRuntime(client, coordinators)
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
-    # reload when pages are added/removed/changed or the credentials are updated
-    entry.async_on_unload(entry.add_update_listener(_async_reload_on_update))
     return True
 
 
