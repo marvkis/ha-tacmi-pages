@@ -96,6 +96,16 @@ component symlinked in, plus a fake C.M.I. See `../ha-dev/README.md`. Restart HA
 - `tests/test_live.py` only reads (GET page + changer forms) and is skipped without the file. Never write
   values to the device from automated tests.
 
+## README conventions
+
+- English only. Section order: title + badges, intro, Features, Requirements, Installation, Configuration,
+  Preparing the API page, Supported objects, Scope, Troubleshooting, Development, License, Disclaimer.
+- The AI-assistance disclaimer stays the last section.
+- The integration is not in the default HACS/Marketplace catalog yet (manual "custom repository" install
+  guide). Once it is listed: add the "Open your Home Assistant instance" badge
+  (`my.home-assistant.io/redirect/hacs_repository/?owner=marvkis&repository=ha-tacmi-pages&category=integration`),
+  a release badge, and switch the HACS badge from "Custom" to "Default".
+
 ## HACS / brand
 
 - `hacs.json` only uses documented keys (`name`, `homeassistant`, ...). `brand/icon.png` (+ `logo.png`) lives in
