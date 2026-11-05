@@ -400,7 +400,7 @@ async def test_reconfigure_page(hass: HomeAssistant, aioclient_mock) -> None:
     assert result["type"] is FlowResultType.FORM
 
     result = await hass.config_entries.subentries.async_configure(
-        result["flow_id"], {"name": "Heating circuit", "scan_interval": 60}
+        result["flow_id"], {"name": "Heating circuit", "page_id": 4, "scan_interval": 60}
     )
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "reconfigure_successful"
@@ -411,6 +411,81 @@ async def test_reconfigure_page(hass: HomeAssistant, aioclient_mock) -> None:
     assert entry.runtime_data.coordinators["page4"].update_interval == timedelta(seconds=60)
     device = dr.async_get(hass).async_get_device_by_identifier((DOMAIN, "page4"), entry.entry_id)
     assert device.name == "Heating circuit"
+
+
+async def test_reconfigure_page_id(hass: HomeAssistant, aioclient_mock) -> None:
+    """Title, page ID and poll interval can all be edited afterwards."""
+    entry = await _setup(hass, aioclient_mock)
+    entity_registry = er.async_get(hass)
+    old_unique_ids = {
+        e.unique_id for e in er.async_entries_for_config_entry(entity_registry, entry.entry_id)
+    }
+
+    result = await hass.config_entries.subentries.async_init(
+        (entry.entry_id, "page"), context={"source": "reconfigure", "subentry_id": "page4"}
+    )
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"], {"name": "Boiler", "page_id": 5, "scan_interval": 45}
+    )
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reconfigure_successful"
+    await hass.async_block_till_done()
+
+    subentry = entry.subentries["page4"]  # same subentry, so devices and entities stay linked
+    assert subentry.title == "Boiler"
+    assert subentry.unique_id == "5"
+    assert subentry.data == {"page_id": 5, "scan_interval": 45}
+    coordinator = entry.runtime_data.coordinators["page4"]
+    assert coordinator.update_interval == timedelta(seconds=45)
+    # the new page is polled now
+    assert hass.states.get(_entity_id(hass, entry, "sensor", "boilerTemp")).state == "55.0"
+    # entities of objects that do not exist on the new page are unavailable, not deleted
+    assert hass.states.get(_entity_id(hass, entry, "sensor", "outsideTemp")).state == "unavailable"
+    assert old_unique_ids <= {
+        e.unique_id for e in er.async_entries_for_config_entry(entity_registry, entry.entry_id)
+    }
+
+
+async def test_reconfigure_page_id_errors(hass: HomeAssistant, aioclient_mock) -> None:
+    entry = await _setup(hass, aioclient_mock, (_page(4), _page(5)))
+
+    # another page already uses the ID
+    result = await hass.config_entries.subentries.async_init(
+        (entry.entry_id, "page"), context={"source": "reconfigure", "subentry_id": "page4"}
+    )
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"], {"name": "x", "page_id": 5, "scan_interval": 10}
+    )
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+
+    # new page ID does not exist / is empty
+    aioclient_mock.get(f"{BASE}/schematic_files/9.cgi", status=404)
+    aioclient_mock.get(f"{BASE}/schematic_files/8.cgi", text="<html><body>empty</body></html>")
+    for page_id, expected in ((9, "cannot_connect"), (8, "no_entries")):
+        result = await hass.config_entries.subentries.async_init(
+            (entry.entry_id, "page"), context={"source": "reconfigure", "subentry_id": "page4"}
+        )
+        result = await hass.config_entries.subentries.async_configure(
+            result["flow_id"], {"name": "x", "page_id": page_id, "scan_interval": 10}
+        )
+        assert result["type"] is FlowResultType.FORM
+        assert result["errors"] == {"base": expected}
+        hass.config_entries.subentries.async_abort(result["flow_id"])
+    assert entry.subentries["page4"].data["page_id"] == 4  # unchanged
+
+
+def test_page_inputs_are_number_boxes() -> None:
+    """A Range validator is rendered as a slider; the forms use numeric input boxes."""
+    from homeassistant.helpers.selector import NumberSelector, NumberSelectorMode
+
+    from custom_components.ta_cmi_pages import config_flow
+
+    for schema in (config_flow.PAGE_SCHEMA, config_flow.PAGE_RECONFIGURE_SCHEMA):
+        for key in ("page_id", "scan_interval"):
+            selector = next(v for k, v in schema.schema.items() if k == key)
+            assert isinstance(selector, NumberSelector)
+            assert selector.config["mode"] == NumberSelectorMode.BOX
 
 
 async def test_reconfigure_connection(hass: HomeAssistant, aioclient_mock) -> None:

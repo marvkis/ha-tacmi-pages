@@ -78,8 +78,9 @@ The C.M.I. is connected once; the API pages are added to that connection afterwa
 | Name | Optional, used as the device name (default `Page <ID>`) |
 | Poll interval | Seconds between two polls of this page (default 10 s, 1-300 s) |
 
-Every page becomes its own device. Name and poll interval can be changed later via the three-dot menu of the
-page (**Reconfigure**); the page can be removed there as well. Host and credentials are changed once for
+Every page becomes its own device. Name, API page ID and poll interval can be changed later via the three-dot menu of the
+page (**Reconfigure**); the page can be removed there as well. If you change the API page ID, objects that
+do not exist on the new page become *unavailable* and their entities stay until you delete them. Host and credentials are changed once for
 all pages via **Reconfigure** of the C.M.I. entry itself. All requests to one C.M.I. are sent one at a
 time, so several pages do not overload it.
 

@@ -66,10 +66,15 @@
           }
         },
         "reconfigure": {
-          "title": "Change API page {page_id}",
+          "title": "Change API page",
+          "description": "If you change the API page ID, objects that do not exist on the new page become unavailable; their entities stay in Home Assistant until you delete them.",
           "data": {
             "name": "Name",
+            "page_id": "API page ID",
             "scan_interval": "Poll interval (seconds)"
+          },
+          "data_description": {
+            "page_id": "The number shown in parentheses in the page overview of the TA-Designer (1-256)."
           }
         }
       },

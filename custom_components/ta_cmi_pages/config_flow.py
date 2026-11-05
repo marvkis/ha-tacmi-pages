@@ -28,6 +28,9 @@ from homeassistant.const import (
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.selector import (
+    NumberSelector,
+    NumberSelectorConfig,
+    NumberSelectorMode,
     TextSelector,
     TextSelectorConfig,
     TextSelectorType,
@@ -48,8 +51,18 @@ _LOGGER = logging.getLogger(__name__)
 
 _PASSWORD_SELECTOR = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
 
-_SCAN_INTERVAL_VALIDATOR = vol.All(
-    vol.Coerce(int), vol.Range(min=MIN_SCAN_INTERVAL, max=MAX_SCAN_INTERVAL)
+# numeric input boxes: a Range validator alone is rendered as a slider by the frontend
+_PAGE_ID_SELECTOR = NumberSelector(
+    NumberSelectorConfig(min=1, max=256, step=1, mode=NumberSelectorMode.BOX)
+)
+_SCAN_INTERVAL_SELECTOR = NumberSelector(
+    NumberSelectorConfig(
+        min=MIN_SCAN_INTERVAL,
+        max=MAX_SCAN_INTERVAL,
+        step=1,
+        mode=NumberSelectorMode.BOX,
+        unit_of_measurement="s",
+    )
 )
 
 USER_SCHEMA = vol.Schema(
@@ -62,16 +75,17 @@ USER_SCHEMA = vol.Schema(
 
 PAGE_SCHEMA = vol.Schema(
     {
-        vol.Required(CONF_PAGE_ID, default=1): vol.All(vol.Coerce(int), vol.Range(min=1, max=256)),
+        vol.Required(CONF_PAGE_ID, default=1): _PAGE_ID_SELECTOR,
         vol.Optional(CONF_NAME): str,
-        vol.Required(CONF_SCAN_INTERVAL, default=DEFAULT_SCAN_INTERVAL): _SCAN_INTERVAL_VALIDATOR,
+        vol.Required(CONF_SCAN_INTERVAL, default=DEFAULT_SCAN_INTERVAL): _SCAN_INTERVAL_SELECTOR,
     }
 )
 
 PAGE_RECONFIGURE_SCHEMA = vol.Schema(
     {
         vol.Required(CONF_NAME): str,
-        vol.Required(CONF_SCAN_INTERVAL): _SCAN_INTERVAL_VALIDATOR,
+        vol.Required(CONF_PAGE_ID): _PAGE_ID_SELECTOR,
+        vol.Required(CONF_SCAN_INTERVAL): _SCAN_INTERVAL_SELECTOR,
     }
 )
 
@@ -228,7 +242,7 @@ class PageSubentryFlow(ConfigSubentryFlow):
         errors: dict[str, str] = {}
         entry = self._get_entry()
         if user_input is not None:
-            page_id = user_input[CONF_PAGE_ID]
+            page_id = int(user_input[CONF_PAGE_ID])
             if any(sub.unique_id == str(page_id) for sub in entry.subentries.values()):
                 return self.async_abort(reason="already_configured")
             if error := await _async_validate_page(self.hass, entry.data, page_id):
@@ -239,7 +253,7 @@ class PageSubentryFlow(ConfigSubentryFlow):
                     title=name,
                     data={
                         CONF_PAGE_ID: page_id,
-                        CONF_SCAN_INTERVAL: user_input[CONF_SCAN_INTERVAL],
+                        CONF_SCAN_INTERVAL: int(user_input[CONF_SCAN_INTERVAL]),
                     },
                     unique_id=str(page_id),
                 )
@@ -253,28 +267,48 @@ class PageSubentryFlow(ConfigSubentryFlow):
     async def async_step_reconfigure(
         self, user_input: dict[str, Any] | None = None
     ) -> SubentryFlowResult:
-        """Change name and poll interval of an API page."""
+        """Change name, API page ID and poll interval of an API page."""
+        errors: dict[str, str] = {}
         entry = self._get_entry()
         subentry = self._get_reconfigure_subentry()
         if user_input is not None:
-            # the update listener of the entry reloads it
-            return self.async_update_and_abort(
-                entry,
-                subentry,
-                title=user_input[CONF_NAME].strip() or subentry.title,
-                data_updates={CONF_SCAN_INTERVAL: user_input[CONF_SCAN_INTERVAL]},
-            )
+            page_id = int(user_input[CONF_PAGE_ID])
+            if any(
+                other.unique_id == str(page_id) and other.subentry_id != subentry.subentry_id
+                for other in entry.subentries.values()
+            ):
+                return self.async_abort(reason="already_configured")
+            # a changed page ID must point to a page that exists and has objects
+            error = None
+            if page_id != subentry.data[CONF_PAGE_ID]:
+                error = await _async_validate_page(self.hass, entry.data, page_id)
+            if error:
+                errors["base"] = error
+            else:
+                # the update listener of the entry reloads it
+                return self.async_update_and_abort(
+                    entry,
+                    subentry,
+                    title=user_input[CONF_NAME].strip() or f"Page {page_id}",
+                    unique_id=str(page_id),
+                    data_updates={
+                        CONF_PAGE_ID: page_id,
+                        CONF_SCAN_INTERVAL: int(user_input[CONF_SCAN_INTERVAL]),
+                    },
+                )
 
         return self.async_show_form(
             step_id="reconfigure",
             data_schema=self.add_suggested_values_to_schema(
                 PAGE_RECONFIGURE_SCHEMA,
-                {
+                user_input
+                or {
                     CONF_NAME: subentry.title,
+                    CONF_PAGE_ID: subentry.data[CONF_PAGE_ID],
                     CONF_SCAN_INTERVAL: subentry.data.get(
                         CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL
                     ),
                 },
             ),
-            description_placeholders={"page_id": str(subentry.data[CONF_PAGE_ID])},
+            errors=errors,
         )
