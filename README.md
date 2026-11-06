@@ -4,15 +4,17 @@
 [![HACS Custom][hacs-shield]][hacs]
 
 Home Assistant integration that turns **API pages** of a [Technische Alternative](https://www.ta.co.at/)
-C.M.I. into entities. An API page is a page you build in the TA-Designer purely as an interface: every
-object on it becomes a sensor, switch, number, select or time entity, and changeable values can be written
-back from Home Assistant.
+C.M.I. into entities. An API page is a page that serves purely as an interface: every object on it becomes a
+sensor, switch, number, select or time entity, and changeable values can be written back from Home Assistant.
+You either generate API pages from a panel in Home Assistant or build them in the TA-Designer.
 
 The integration polls your C.M.I. locally (`local_polling`); it only talks to the C.M.I. in your network.
 It is not affiliated with or endorsed by Technische Alternative.
 
 ## Features
 
+- A panel in the sidebar shows your C.M.I.s and their CAN devices and generates API pages from the values you
+  select, no TA-Designer needed. Available for inputs and outputs so far.
 - Creates an entity for every object of an API page automatically, with the type derived from the value
   (sensor, binary sensor, number, select, switch, time).
 - Writes changeable values back to the C.M.I.
@@ -25,7 +27,8 @@ It is not affiliated with or endorsed by Technische Alternative.
 ## Requirements
 
 - A C.M.I. that Home Assistant can reach over the network, and a C.M.I. user name and password.
-- An API page published on the C.M.I. (see [Preparing the API page](#preparing-the-api-page-in-the-ta-designer)).
+- An API page, generated with [the panel](#generating-api-pages-with-the-panel) or built in the
+  [TA-Designer](#preparing-the-api-page-in-the-ta-designer).
 - Home Assistant 2026.10.4 or newer.
 
 ## Installation
@@ -74,7 +77,7 @@ The C.M.I. is connected once; the API pages are added to that connection afterwa
 
 | Field | Description |
 |---|---|
-| API page ID | The number in parentheses in the page overview of the TA-Designer (1-256) |
+| API page ID | The number in parentheses in the page overview of the TA-Designer (1-1024) |
 | Name | Optional, used as the device name (default `Page <ID>`) |
 | Poll interval | Seconds between two polls of this page (default 10 s, 1-300 s) |
 
@@ -87,6 +90,34 @@ time, so several pages do not overload it.
 > **Note**
 > Earlier development builds had one entry per page. If you used one, remove the old entry and set up the C.M.I.
 > again; entity IDs change because the entities now belong to the page devices.
+
+## Generating API pages with the panel
+
+Open **TA C.M.I. Pages** in the sidebar (administrators only).
+
+1. Under **Devices**, open a C.M.I., a device (CAN ID, type, version, serial number), then its inputs or outputs.
+   Other menu entries of the device are marked as coming later.
+2. Select an object to see its summary and current values. Tick the API page each value should go on, or
+   create a new page. A value on a page is read-only in Home Assistant until you tick **Changeable** next to it.
+3. Under **API pages**, adjust names and the poll interval, then select **Publish**. This uploads the page to the
+   SD card of the C.M.I. and creates its device and entities. Until then, your selection stays a draft.
+
+Good to know:
+
+- **Your pages are safe.** A page without the marker of a generated page, such as a page from the TA-Designer, is
+  never overwritten and is read-only in the panel. Generated pages take the highest free page ID, starting at 1024.
+- **Reading a controller is slow**, so the structure of a device is cached in Home Assistant, and only what you open
+  is read. The cache is dropped when the version page of the device changes (firmware, function data). Changes made
+  directly on the controller may go unnoticed: use **Read device again** on the device, or **Read again** on an object.
+  Renaming an object is detected when its list is opened.
+- **Optional passwords per device:** with the Fachmann or Experte password of the controller, the panel also shows the
+  full settings of an object. Everything else works without them. They are stored unencrypted in Home Assistant, in
+  the same way as the C.M.I. credentials.
+- **Entity IDs are stable.** Renaming a value or the object on the controller keeps the entity. Removing a value
+  from a page removes its entity at the next publish, and so does changing **Changeable**, because that changes the
+  entity type.
+- Deleting a generated page through the integration card leaves its file on the SD card. Delete it in the panel to
+  remove the file as well.
 
 ## Preparing the API page in the TA-Designer
 
@@ -162,6 +193,16 @@ python -m pytest
 The tests run against **synthetic** HTML pages. To also run a read-only smoke test against a real C.M.I.
 test instance, copy `test_config.example.json` to `test_config.local.json` (git-ignored) and fill in host,
 credentials and page ID; without that file the live test is skipped.
+
+The panel lives in `frontend/` (Lit, TypeScript). The bundle in `custom_components/ta_cmi_pages/frontend/` is checked
+in, because an installation has no build step; rebuild it with every change to the sources:
+
+```bash
+cd frontend
+npm ci
+npm run check   # types
+npm run build   # writes the bundle
+```
 
 ## License
 
