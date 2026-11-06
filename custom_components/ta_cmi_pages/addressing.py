@@ -54,8 +54,6 @@ class ObjectClass:
     # a menu of further list pages instead of a list of objects
     is_folder: bool = False
     parent: str | None = None
-    # list pages of the buses: no used object was available to confirm that it shows a value
-    row_may_lack_value: bool = False
     # the values depend on the object, see function_data_point
     has_dynamic_points: bool = False
 
@@ -85,15 +83,16 @@ def _bus_input(key: str, short: str, menu: int, parent: str, page: int, block: i
         settings_page_type=page,
         summary=(SummaryField(summary_key, block + 0x10),),
         points=(DataPoint("value", block + 0x50, list_value=0),),
-        row_may_lack_value=True,
     )
 
 
-def _bus_output(key: str, short: str, menu: int, parent: str, page: int, block: int) -> ObjectClass:
-    """Build a bus output: block + 0x50 is its source, as selected in the menu.
+def _bus_output(
+    key: str, short: str, menu: int, parent: str, page: int, block: int, mode: int
+) -> ObjectClass:
+    """Build a bus output: block + 0x50/0x51 is its source and block + 0x55 its value.
 
-    The value at block + 0x55 is an assumption from the same layout on the input variables of
-    functions (source, status, then the values). No used bus output was available to confirm it.
+    The list page shows the mode and then the value. Value and mode are confirmed against the
+    menu on all four kinds of output; the mode has no common offset from the block.
     """
     return ObjectClass(
         key=key,
@@ -101,9 +100,14 @@ def _bus_output(key: str, short: str, menu: int, parent: str, page: int, block: 
         menu=menu,
         parent=parent,
         settings_page_type=page,
-        summary=(SummaryField("source", block + 0x50),),
-        points=(DataPoint("value", block + 0x55, list_value=0),),
-        row_may_lack_value=True,
+        summary=(
+            SummaryField("source", block + 0x50),
+            SummaryField("source_object", block + 0x51),
+        ),
+        points=(
+            DataPoint("mode", mode, write_index=mode + 0x2000, list_value=0),
+            DataPoint("value", block + 0x55, list_value=1),
+        ),
     )
 
 
@@ -158,14 +162,14 @@ OBJECT_CLASSES: dict[str, ObjectClass] = {
         ObjectClass(key="can_bus", short="can", menu=0x07, is_folder=True),
         _bus_input("can_analog_input", "canai", 0x20, "can_bus", 0x5905, 0x2200),
         _bus_input("can_digital_input", "candi", 0x21, "can_bus", 0x5985, 0x2300),
-        _bus_output("can_analog_output", "canao", 0x22, "can_bus", 0x5945, 0x2280),
-        _bus_output("can_digital_output", "cando", 0x23, "can_bus", 0x59C5, 0x2380),
+        _bus_output("can_analog_output", "canao", 0x22, "can_bus", 0x5945, 0x2280, 0x2293),
+        _bus_output("can_digital_output", "cando", 0x23, "can_bus", 0x59C5, 0x2380, 0x2393),
         ObjectClass(key="dl_bus", short="dl", menu=0x08, is_folder=True),
         _bus_input("dl_input", "dli", 0x30, "dl_bus", 0x5885, 0x2100),
-        _bus_output("dl_output", "dlo", 0x31, "dl_bus", 0x58C5, 0x2180),
+        _bus_output("dl_output", "dlo", 0x31, "dl_bus", 0x58C5, 0x2180, 0x2192),
         ObjectClass(key="modbus", short="mb", menu=0x12, is_folder=True),
         _bus_input("modbus_input", "mbi", 0x37, "modbus", 0x5B85, 0x2700),
-        _bus_output("modbus_output", "mbo", 0x38, "modbus", 0x5BC5, 0x2780),
+        _bus_output("modbus_output", "mbo", 0x38, "modbus", 0x5BC5, 0x2780, 0x279C),
     )
 }
 

@@ -175,22 +175,6 @@ def test_writing_a_function_output_is_refused() -> None:
         )
 
 
-def _row(name: str, *values: str) -> object:
-    return menu.ListRow(1, name, list(values))
-
-
-def test_used_rows_by_value() -> None:
-    rows = [_row("A", "1"), _row("unbenutzt"), _row("B")]
-    assert [r.name for r in menu.used_rows(rows)] == ["A"]
-
-
-def test_used_rows_tolerates_used_rows_without_a_value() -> None:
-    rows = [_row("unbenutzt"), _row("Vorlauf"), _row("unbenutzt"), _row("Puffer", "1 V")]
-    assert [r.name for r in menu.used_rows(rows, may_lack_value=True)] == ["Vorlauf", "Puffer"]
-    assert menu.used_rows([_row("unbenutzt"), _row("unbenutzt")], may_lack_value=True) == []
-    assert menu.used_rows([], may_lack_value=True) == []
-
-
 def test_list_row_keeps_its_target() -> None:
     rows = menu.parse_list_page(
         '<div class="HEADLINE">CAN-Bus</div><div class="BOX BOX_BUS" fadresse="0A005A85">'
@@ -211,10 +195,14 @@ def test_list_row_keeps_its_target() -> None:
         ("can_analog_input", "value", "10022500A87", None),
         ("can_digital_input", "value", "10023500A87", None),
         ("modbus_input", "value", "10027500A87", None),
-        ("dl_output", "value", "100 21D5 0A87", None),
-        ("can_analog_output", "value", "100 22D5 0A87", None),
-        ("can_digital_output", "value", "100 23D5 0A87", None),
-        ("modbus_output", "value", "100 27D5 0A87", None),
+        ("dl_output", "value", "10021D50A87", None),
+        ("can_analog_output", "value", "10022D50A87", None),
+        ("can_digital_output", "value", "10023D50A87", None),
+        ("modbus_output", "value", "10027D50A87", None),
+        ("dl_output", "mode", "10021920A87", "10041920A87"),
+        ("can_analog_output", "mode", "10022930A87", "10042930A87"),
+        ("can_digital_output", "mode", "10023930A87", "10043930A87"),
+        ("modbus_output", "mode", "100279C0A87", "100479C0A87"),
     ],
 )
 def test_addresses_of_the_object_classes(
@@ -230,7 +218,7 @@ def test_addresses_of_the_object_classes(
             "writable": write is not None,
         }
     )
-    assert obj.read_address == read.replace(" ", "")
+    assert obj.read_address == read
     assert obj.write_address == write
 
 

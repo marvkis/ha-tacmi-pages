@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import hashlib
 import re
-from collections import Counter
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
 
@@ -230,19 +229,6 @@ def parse_list_page(html: str) -> list[ListRow]:
     parser.feed(html)
     parser.close()
     return parser.rows
-
-
-def used_rows(rows: list[ListRow], *, may_lack_value: bool = False) -> list[ListRow]:
-    """Return the rows of objects in use.
-
-    With ``may_lack_value``, a row without a value also counts unless it carries the name that
-    the other rows without a value share. That name means "unused", in the language of the device.
-    """
-    if not may_lack_value:
-        return [row for row in rows if row.used]
-    names = Counter(row.name for row in rows if not row.used)
-    unused_name = names.most_common(1)[0][0] if names else None
-    return [row for row in rows if row.used or row.name != unused_name]
 
 
 @dataclass(frozen=True, slots=True)

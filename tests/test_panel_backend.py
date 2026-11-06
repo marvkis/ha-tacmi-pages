@@ -53,6 +53,11 @@ FUNCTION_PARAMETERS = (
     '</div><div class="VALUE_C" adresse="10048110a87">Normal</div></div><div class="VALUE">'
     '<div class="VALUE_B">Sollwert</div><div class="VALUE_NC">60.0 °C</div></div></div>'
 )
+CAN_OUTPUTS = (
+    '<div class="HEADLINE">CAN-Bus</div><div class="BOX BOX_BUS_OUT"><div class="bez">1: Soll</div>'
+    '<div class="val"><div>Auto</div><div>15.0 °C</div></div></div>'
+    '<div class="BOX BOX_BUS_OUT"><div class="bez">2: unbenutzt</div></div>'
+)
 CAN_MENU = (
     '<div class="HEADLINE">CAN-Bus</div><div class="BOX BOX_BUS" fadresse="0a245800">'
     '<div class="bez">Datenlogging</div></div><div class="BOX BOX_BUS" fadresse="0a005a85">'
@@ -164,6 +169,7 @@ class FakeCmi:
             "0a005c07": FUNCTION_OUTPUTS,
             "0a075800": CAN_MENU,
             "0a205800": CAN_INPUTS,
+            "0a225800": CAN_OUTPUTS,
             "0a045800": OUTPUTS,
             "0a005848": COUNTERS,
         }
@@ -197,6 +203,12 @@ class FakeCmi:
             text = _select("Mischerregelung")
         elif address[3:7] == "4B04":  # a fixed value; 4B0A comes from a sensor
             text = _select("ON")
+        elif address[3:7] == "4293":
+            text = _select("Auto")
+        elif address[3:7] == "22D0":
+            text = _select("Fixwerte")
+        elif address[3:7] == "22D1":
+            text = _select("1: Soll")
         elif address[3:7] == "2210":
             text = _select("Knoten 21")
         return self._response(url, text)
@@ -391,6 +403,18 @@ async def test_bus_input_can_be_published(hass: HomeAssistant, ws: Any) -> None:
         "sensor", DOMAIN, f"{result['id']}_n10_canai1_value"
     )
     assert hass.states.get(entity_id).state == "7.5"
+
+
+async def test_bus_output_has_mode_and_value(ws: Any) -> None:
+    objects = (await ws("get_objects", node=10, group="can_analog_output"))["result"]
+    assert [o["instance"] for o in objects] == [1]
+    details = (await ws("get_details", node=10, group="can_analog_output", instance=1))["result"]
+    assert details["fields"]["source"] == "Fixwerte"
+    assert details["fields"]["source_object"] == "1: Soll"
+    assert details["points"] == [
+        {"point": "mode", "value": "Auto", "changeable": True},
+        {"point": "value", "value": "15.0 °C", "changeable": False},
+    ]
 
 
 async def test_fixed_value_summary_and_changeable_value(ws: Any) -> None:

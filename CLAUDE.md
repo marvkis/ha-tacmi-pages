@@ -169,9 +169,8 @@ component symlinked in, plus a fake C.M.I. See `../ha-dev/README.md`. Restart HA
   the rest is based on the Java sources and the fake C.M.I. in `../ha-dev`.
 - The panel was verified on a real C.M.I. with one UVR610 only: tree, details, login, publish, republish and delete.
   Other x2 devices are untested. Whether the version page changes with every relevant reconfiguration is unverified.
-- The test controller has no used CAN, DL or Modbus objects. The input values are confirmed by real pages for DL (`2150`)
-  and CAN analog (`2250`) only. The value of bus outputs (`xxD5`) and how used rows of these lists look are assumptions:
-  see `addressing._bus_output` and `ObjectClass.row_may_lack_value`.
+- The bus objects are confirmed on the test controller, except the value of a CAN analog input (`2250`): without a partner
+  on the bus it renders empty. It is confirmed by a page of a real system.
 - Functions were verified on a real C.M.I. with a mixer control only. Rows of other function types in a form the parser
   does not know are left out, e.g. time programs.
 - The file of a generated page stays on the SD card when its subentry is deleted through the integration card.

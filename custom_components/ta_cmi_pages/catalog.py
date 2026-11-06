@@ -44,7 +44,6 @@ from .menu import (
     parse_main_menu,
     parse_nodes,
     parse_version_page,
-    used_rows,
 )
 from .parser import parse_changer_page
 
@@ -301,8 +300,8 @@ class Catalog:
             ]
         return [
             {"instance": row.number, "name": row.name, "values": row.values, "pair": row.is_pair}
-            for row in used_rows(rows, may_lack_value=cls.row_may_lack_value)
-            if row.number is not None
+            for row in rows
+            if row.number is not None and row.used
         ]
 
     def _cached_function_type(self, node: int, instance: int) -> str | None:
