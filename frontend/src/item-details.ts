@@ -1,4 +1,4 @@
-import { LitElement, css, html, nothing } from "lit";
+import { LitElement, css, html, nothing, svg } from "lit";
 import { property, state } from "lit/decorators.js";
 
 import {
@@ -21,6 +21,11 @@ import { sharedStyles } from "./styles";
 
 const DEFAULT_SCAN_INTERVAL = 30;
 const NEW_PAGE = "__new_page__";
+
+// inline: the icon elements of Home Assistant are not guaranteed to be loaded in a panel
+const EXPORT_ICON = svg`<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M23,12L19,8V11H10V13H19V16M1,18V6C1,4.89 1.9,4 3,4H15A2,2 0 0,1 17,6V9H15V6H3V18H15V15H17V18A2,2 0 0,1 15,20H3A2,2 0 0,1 1,18Z"/></svg>`;
+
+const REMOVE_ICON = svg`<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M7,13V11H17V13H7M12,2A10,10 0 0,1 22,12A10,10 0 0,1 12,22A10,10 0 0,1 2,12A10,10 0 0,1 12,2M12,4A8,8 0 0,0 4,12A8,8 0 0,0 12,20A8,8 0 0,0 20,12A8,8 0 0,0 12,4Z"/></svg>`;
 
 // the value an object stands for: naming it in the description would only repeat the object
 const MAIN_POINTS: Record<string, string> = { input: "value", output: "value" };
@@ -193,30 +198,38 @@ export class ObjectDetails extends LitElement {
           </label>`
         : nothing}
       <button
-        class="remove danger"
+        class="icon danger"
         title=${t("details.remove", { page: title })}
         aria-label=${t("details.remove", { page: title })}
         @click=${() => this._removeFromPage(page, point)}
       >
-        −
+        ${REMOVE_ICON}
       </button>
     </li>`;
   }
 
-  private _renderExport(point: Point, available: Page[]) {
+  private _renderExportButton(point: Point, available: Page[]) {
     const t = this._t;
-    if (this._exporting !== point.point) {
-      return html`<button
-        class="export"
-        @click=${() => {
-          this._closeExport();
+    const open = this._exporting === point.point;
+    return html`<button
+      class="icon"
+      title=${t("details.export")}
+      aria-label=${t("details.export")}
+      aria-expanded=${open ? "true" : "false"}
+      @click=${() => {
+        this._closeExport();
+        if (!open) {
           this._exporting = point.point;
           this._creatingPage = !available.length;
-        }}
-      >
-        + ${t("details.export")}
-      </button>`;
-    }
+        }
+      }}
+    >
+      ${EXPORT_ICON}
+    </button>`;
+  }
+
+  private _renderExportForm(point: Point, available: Page[]) {
+    const t = this._t;
     const cancel = html`<button type="button" @click=${this._closeExport}>
       ${t("common.cancel")}
     </button>`;
@@ -282,12 +295,12 @@ export class ObjectDetails extends LitElement {
       (page) => !links.some((link) => link.page.id === page.id),
     );
     return html`<div class="point">
-      <div class="row">
-        <strong>${this._pointLabel(point.point)}</strong>
-        <span class="spacer"></span>
+      <div class="point-head">
+        <span class="point-label">${this._pointLabel(point.point)}</span>
         ${point.value !== null
-          ? html`<span>${point.value}</span>`
-          : html`<span class="muted small">${t("details.no_value")}</span>`}
+          ? html`<span class="point-value">${point.value}</span>`
+          : html`<span class="point-value muted" title=${t("details.no_value")}>–</span>`}
+        ${this._renderExportButton(point, available)}
       </div>
       ${links.length
         ? html`<ul>
@@ -296,7 +309,9 @@ export class ObjectDetails extends LitElement {
             )}
           </ul>`
         : nothing}
-      ${this._renderExport(point, available)}
+      ${this._exporting === point.point
+        ? this._renderExportForm(point, available)
+        : nothing}
     </div>`;
   }
 
@@ -350,34 +365,58 @@ export class ObjectDetails extends LitElement {
   static override styles = [
     sharedStyles,
     css`
-      .point {
-        border-top: 1px solid var(--divider-color);
-        padding: 12px 0;
+      .point-head,
+      .link {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-height: 32px;
+      }
+      .point-label {
+        flex: 1 1 auto;
+        min-width: 0;
+        font-weight: 500;
+        overflow-wrap: anywhere;
+      }
+      .point-value {
+        text-align: right;
+        overflow-wrap: anywhere;
+      }
+      button.icon {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex: none;
+        width: 32px;
+        height: 32px;
+        min-height: 0;
+        padding: 0;
+        border: 0;
+      }
+      button.icon[aria-expanded="true"] {
+        background: var(--secondary-background-color);
       }
       ul {
         list-style: none;
-        margin: 8px 0 0;
+        margin: 0;
         padding: 0;
       }
       .link {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 0 12px;
-        padding: 2px 0;
+        padding-left: 16px;
+        font-size: 0.875rem;
       }
       .page-title {
-        flex: 1 1 120px;
+        flex: 1 1 auto;
         min-width: 0;
         overflow-wrap: anywhere;
       }
-      .remove {
-        min-width: 36px;
-        padding: 0 8px;
+      .link label.check {
+        min-height: 0;
+        white-space: nowrap;
       }
-      .export,
       .export-form {
-        margin-top: 8px;
+        padding-left: 16px;
+        margin: 4px 0 8px;
       }
       .grow {
         flex: 1 1 160px;
