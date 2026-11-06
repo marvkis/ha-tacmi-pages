@@ -1,0 +1,312 @@
+"""Parsers for the device menu and the SD card listing of the C.M.I.
+
+Pure module without Home Assistant imports. Menu texts come in the language of the device, so
+nothing here may depend on them: an unused object is recognised by its missing value and not by
+its name.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import re
+from dataclasses import dataclass, field
+from html.parser import HTMLParser
+
+_ROW_NAME_RE = re.compile(r"(\d+):\s*(.*)", re.DOTALL)
+_LOGIN_MARKER = 'uadresse="'
+_LOGIN_RESPONSE_RE = re.compile(r"([0-9])([0-9A-Fa-f]+)")
+
+
+def _clean(text: str) -> str:
+    """Remove soft hyphens and surrounding/duplicate whitespace of a menu text."""
+    return " ".join(text.replace("\xad", "").replace("\xa0", " ").split())
+
+
+@dataclass(frozen=True, slots=True)
+class NodeInfo:
+    """A device on the CAN bus."""
+
+    node: int
+    type_name: str
+
+
+def parse_nodes(text: str) -> list[NodeInfo]:
+    """Parse datenv-nodes.cgi: ``node,image,name;`` per device."""
+    nodes: list[NodeInfo] = []
+    for item in text.strip().split(";"):
+        parts = item.strip().split(",")
+        if len(parts) >= 2 and parts[0].isdecimal():
+            nodes.append(NodeInfo(int(parts[0]), parts[-1].strip()))
+    return nodes
+
+
+def has_device_menu(tile_html: str) -> bool:
+    """Return True if the tile of can_knoten.cgi links to the x2 device menu."""
+    return "nodex2=" in tile_html
+
+
+def is_login_page(html: str) -> bool:
+    """Return True if the device answered with its login dialog instead of the page."""
+    return _LOGIN_MARKER in html
+
+
+def parse_login_response(text: str) -> str | None:
+    """Return the session token of a login answer, or None if it was rejected.
+
+    A wrong password is answered with HTTP 200 as well, and with the requested level
+    (``200000000``), so only the token tells the outcome.
+    """
+    match = _LOGIN_RESPONSE_RE.fullmatch(text.strip())
+    if match is None or match.group(1) == "0" or not match.group(2).strip("0"):
+        return None
+    return text.strip()
+
+
+class _ClassTreeParser(HTMLParser):
+    """Base parser keeping the classes of the open elements (the markup is not balanced)."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.stack: list[list[str]] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag not in ("br", "img", "input"):
+            self.stack.append((dict(attrs).get("class") or "").split())
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag not in ("br", "img", "input") and self.stack:
+            self.stack.pop()
+
+    def has_open(self, name: str) -> bool:
+        """Return True if an open element has this class."""
+        return any(name in classes for classes in self.stack)
+
+
+@dataclass(frozen=True, slots=True)
+class MenuEntry:
+    """A button of the main menu."""
+
+    code: str
+    label: str
+
+    @property
+    def menu(self) -> int | None:
+        """Return the menu number of a plain list page, None for other targets."""
+        if len(self.code) == 8 and self.code.endswith("5800"):
+            return int(self.code[2:4], 16)
+        return None
+
+
+class _MainMenuParser(_ClassTreeParser):
+    def __init__(self) -> None:
+        super().__init__()
+        self.entries: list[MenuEntry] = []
+        self._code: str | None = None
+        self._text: list[str] = []
+        self._in_label = False
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        super().handle_starttag(tag, attrs)
+        values = dict(attrs)
+        if "menubutton" in (values.get("class") or "").split():
+            self._flush()
+            self._code = (values.get("fadresse") or "").lower()
+        elif tag == "span" and self._code:
+            self._in_label = True
+
+    def handle_endtag(self, tag: str) -> None:
+        super().handle_endtag(tag)
+        if tag == "span":
+            self._in_label = False
+
+    def handle_data(self, data: str) -> None:
+        if self._in_label:
+            self._text.append(data)
+
+    def _flush(self) -> None:
+        if self._code:
+            self.entries.append(MenuEntry(self._code, _clean("".join(self._text))))
+        self._code = None
+        self._text = []
+
+    def close(self) -> None:
+        super().close()
+        self._flush()
+
+
+def parse_main_menu(html: str) -> list[MenuEntry]:
+    """Parse the main menu of a device."""
+    parser = _MainMenuParser()
+    parser.feed(html)
+    parser.close()
+    return parser.entries
+
+
+@dataclass(slots=True)
+class ListRow:
+    """A row of a list page (inputs, outputs, ...)."""
+
+    number: int | None
+    name: str
+    values: list[str] = field(default_factory=list)
+    is_pair: bool = False
+
+    @property
+    def used(self) -> bool:
+        """Return True if the object is in use: unused objects show no value."""
+        return bool(self.values)
+
+
+class _ListParser(_ClassTreeParser):
+    def __init__(self) -> None:
+        super().__init__()
+        self.rows: list[ListRow] = []
+        self._current: ListRow | None = None
+        self._capture: list[str] | None = None
+        self._capture_depth = 0
+        self._capture_is_name = False
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        in_value_column = self.has_open("val")
+        super().handle_starttag(tag, attrs)
+        if tag != "div" or self._capture is not None:
+            return
+        classes = self.stack[-1]
+        if "BOX" in classes:
+            self._current = ListRow(None, "", is_pair=any(c.endswith("_MIX") for c in classes))
+            self.rows.append(self._current)
+        elif self._current is not None and "bez" in classes:
+            self._start_capture(is_name=True)
+        elif self._current is not None and in_value_column:
+            self._start_capture(is_name=False)
+
+    def _start_capture(self, *, is_name: bool) -> None:
+        self._capture = []
+        self._capture_depth = len(self.stack)
+        self._capture_is_name = is_name
+
+    def handle_endtag(self, tag: str) -> None:
+        if self._capture is not None and len(self.stack) == self._capture_depth:
+            self._finish_capture()
+        super().handle_endtag(tag)
+
+    def handle_data(self, data: str) -> None:
+        if self._capture is not None:
+            self._capture.append(data)
+
+    def _finish_capture(self) -> None:
+        assert self._current is not None
+        assert self._capture is not None
+        text = _clean("".join(self._capture))
+        if self._capture_is_name:
+            match = _ROW_NAME_RE.fullmatch(text)
+            if match:
+                self._current.number = int(match.group(1))
+                self._current.name = match.group(2)
+            else:
+                self._current.name = text
+        elif text:
+            self._current.values.append(text)
+        self._capture = None
+
+
+def parse_list_page(html: str) -> list[ListRow]:
+    """Parse a list page of a device."""
+    parser = _ListParser()
+    parser.feed(html)
+    parser.close()
+    return parser.rows
+
+
+@dataclass(frozen=True, slots=True)
+class VersionInfo:
+    """Content of the version page of a device."""
+
+    version: str | None
+    serial: str | None
+    fingerprint: str
+    lines: tuple[str, ...]
+
+
+class _VersionParser(_ClassTreeParser):
+    def __init__(self) -> None:
+        super().__init__()
+        self.lines: list[str] = []
+
+    def handle_data(self, data: str) -> None:
+        text = _clean(data)
+        if text and self.has_open("SUBMEN_DT_TEXT"):
+            self.lines.append(text)
+
+
+def _line_value(lines: list[str], position: int) -> str | None:
+    if position >= len(lines):
+        return None
+    _, separator, value = lines[position].partition(":")
+    return value.strip() or None if separator else None
+
+
+def parse_version_page(html: str) -> VersionInfo | None:
+    """Parse the version page, None if it is not one.
+
+    The rows are identified by their position because their labels are language dependent.
+    The fingerprint covers all rows: firmware, serial number, current function data and the
+    internal code all point to a configuration that has to be read again.
+    """
+    parser = _VersionParser()
+    parser.feed(html)
+    parser.close()
+    if not parser.lines:
+        return None
+    fingerprint = hashlib.sha256("\n".join(parser.lines).encode()).hexdigest()[:16]
+    return VersionInfo(
+        version=_line_value(parser.lines, 0),
+        serial=_line_value(parser.lines, 1),
+        fingerprint=fingerprint,
+        lines=tuple(parser.lines),
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class DetailRow:
+    """A row of a settings or counters page."""
+
+    section: str | None
+    label: str | None
+    value: str
+
+
+class _DetailParser(_ClassTreeParser):
+    def __init__(self) -> None:
+        super().__init__()
+        self.rows: list[DetailRow] = []
+        self._section: str | None = None
+        self._label: str | None = None
+
+    def handle_data(self, data: str) -> None:
+        text = _clean(data)
+        if not text or not self.stack:
+            return
+        classes = self.stack[-1]
+        if "HEADLINE" in classes:
+            self._section = None
+        elif "SUBHEADLINE" in classes:
+            self._section = text
+        elif "VALUE_B" in classes:
+            self._label = text
+        elif any(c in classes for c in ("VALUE_C", "VALUE_NC", "VALUE_C_FULL")):
+            self.rows.append(DetailRow(self._section, self._label, text))
+            self._label = None
+
+
+def parse_detail_page(html: str) -> list[DetailRow]:
+    """Parse the rows of a settings or counters page."""
+    parser = _DetailParser()
+    parser.feed(html)
+    parser.close()
+    return parser.rows
+
+
+def parse_sd_listing(html: str, directory: str) -> list[str]:
+    """Return the file names of a status_ssd.cgi directory listing."""
+    return re.findall(rf'href="SD/{re.escape(directory)}/([^"/]+)"', html)

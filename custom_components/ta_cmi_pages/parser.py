@@ -78,6 +78,8 @@ class ChangerX2:
     number_step: str | None = None
     # which input fields a time input offers: d, h, m, s, z (tenth of a second)
     time_parts: str = ""
+    # text of the selected option or value of the number input
+    current: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -360,8 +362,10 @@ class _ChangerParser(HTMLParser):
         self.number_max: str | None = None
         self.number_step: str | None = None
         self.time_parts = ""
+        self.current: str | None = None
         self._in_select = False
         self._in_option = False
+        self._option_selected = False
         self._option_id: str | None = None
         self._option_text: list[str] = []
 
@@ -382,6 +386,7 @@ class _ChangerParser(HTMLParser):
         elif tag == "option" and self._in_select:
             self._in_option = True
             self.option_type = OptionType.SELECT
+            self._option_selected = "selected" in a
             self._option_id = a.get("value")
             self._option_text = []
         elif tag == "input" and element_id == "changeto":
@@ -391,6 +396,7 @@ class _ChangerParser(HTMLParser):
                 self.number_min = a.get("min")
                 self.number_max = a.get("max")
                 self.number_step = a.get("step")
+                self.current = a.get("value")
             else:
                 _LOGGER.warning(
                     "Error parsing options for %s: unhandled input field %s",
@@ -420,6 +426,8 @@ class _ChangerParser(HTMLParser):
             self._option_id = None
             if not value:
                 return
+            if self._option_selected:
+                self.current = value
             if option_id is None or not option_id.strip():
                 _LOGGER.debug(
                     "Error parsing options for %s: option with empty 'value': %s",
@@ -453,6 +461,7 @@ class _ChangerParser(HTMLParser):
             number_max=self.number_max,
             number_step=self.number_step,
             time_parts=self.time_parts,
+            current=self.current,
         )
 
 
