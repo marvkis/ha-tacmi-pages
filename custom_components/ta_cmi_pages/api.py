@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import secrets
 
 import aiohttp
 
@@ -58,7 +59,7 @@ class CmiClient:
         referer: bool = False,
         cookie: str | None = None,
         secret: bool = False,
-        form: aiohttp.FormData | None = None,
+        upload: tuple[bytes, str] | None = None,
     ) -> str:
         """Send a request; ``secret`` keeps the URL out of errors as it holds a password."""
         headers = {
@@ -69,14 +70,16 @@ class CmiClient:
             headers["Referer"] = f"{self._base}schema.html"  # required by change.cgi
         if cookie:
             headers["Cookie"] = cookie
+        if upload is not None:
+            headers["Content-Type"] = upload[1]
         url = f"{self._base}{path}"
         try:
             async with (
                 self._lock,
                 asyncio.timeout(REQUEST_TIMEOUT),
                 (
-                    self._session.post(url, data=form, headers=headers)
-                    if form is not None
+                    self._session.post(url, data=upload[0], headers=headers)
+                    if upload is not None
                     else self._session.get(url, params=params, headers=headers)
                 ) as response,
             ):
@@ -143,11 +146,17 @@ class CmiClient:
 
     async def async_upload_page(self, page_id: int, source: bytes) -> None:
         """Upload the source of an API page; an existing page is overwritten without asking."""
-        form = aiohttp.FormData()
-        form.add_field(
-            "file", source, filename=f"{page_id}.CGI", content_type="application/octet-stream"
+        # aiohttp.FormData streams its parts, on which the web server of the C.M.I. hangs until
+        # the timeout. It handles a complete body with a Content-Length.
+        boundary = secrets.token_hex(16)
+        body = (
+            f'--{boundary}\r\nContent-Disposition: form-data; name="file"; '
+            f'filename="{page_id}.CGI"\r\nContent-Type: application/octet-stream\r\n\r\n'
+        ).encode()
+        body += source + f"\r\n--{boundary}--\r\n".encode()
+        answer = await self._request(
+            "INCLUDE/get.cgi", upload=(body, f"multipart/form-data; boundary={boundary}")
         )
-        answer = await self._request("INCLUDE/get.cgi", form=form)
         # '<percent>#<text>', negative on an error
         if answer.lstrip().startswith("-"):
             raise CmiConnectionError(f"Upload of page {page_id} failed: {answer.strip()}")

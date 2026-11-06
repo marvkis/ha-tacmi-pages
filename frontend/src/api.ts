@@ -1,0 +1,187 @@
+// Typed access to the WebSocket commands of the integration.
+
+export interface Hass {
+  language: string;
+  callWS<T>(message: Record<string, unknown>): Promise<T>;
+}
+
+export interface Cmi {
+  entry_id: string;
+  title: string;
+  host: string;
+  state: string;
+}
+
+export type Level = "fachmann" | "experte";
+
+export interface DeviceNode {
+  node: number;
+  type: string;
+  supported: boolean;
+  version: string | null;
+  serial: string | null;
+  changed: boolean;
+  credentials: Record<Level, boolean>;
+}
+
+export interface Group {
+  key: string;
+  label: string;
+  implemented: boolean;
+}
+
+export interface CmiObject {
+  instance: number;
+  name: string;
+  values: string[];
+  pair: boolean;
+}
+
+export interface Point {
+  point: string;
+  value: string | null;
+  changeable: boolean;
+}
+
+export interface SettingRow {
+  section: string | null;
+  label: string | null;
+  value: string;
+}
+
+export interface Details {
+  instance: number;
+  name: string;
+  pair: boolean;
+  fields: Record<string, string | null>;
+  settings: SettingRow[];
+  points: Point[];
+}
+
+export interface PageObject {
+  node: number;
+  object_class: string;
+  instance: number;
+  point: string;
+  description: string;
+  writable: boolean;
+}
+
+export interface Draft {
+  title: string;
+  scan_interval: number;
+  objects: PageObject[];
+}
+
+export interface Page {
+  id: string;
+  title: string;
+  page_id: number | null;
+  scan_interval: number;
+  managed: boolean;
+  objects: PageObject[];
+  draft: Draft | null;
+}
+
+export interface PublishResult {
+  id: string;
+  page_id: number;
+  warnings: string[];
+}
+
+export interface ApiError {
+  code?: string;
+  message?: string;
+}
+
+const DOMAIN = "ta_cmi_pages";
+
+function call<T>(
+  hass: Hass,
+  command: string,
+  params: Record<string, unknown> = {},
+): Promise<T> {
+  return hass.callWS<T>({ type: `${DOMAIN}/${command}`, ...params });
+}
+
+export const listCmis = (hass: Hass) => call<Cmi[]>(hass, "list_cmis");
+
+export const getNodes = (hass: Hass, entry_id: string) =>
+  call<DeviceNode[]>(hass, "get_nodes", { entry_id });
+
+export const getGroups = (hass: Hass, entry_id: string, node: number) =>
+  call<Group[]>(hass, "get_groups", { entry_id, node });
+
+export const getObjects = (
+  hass: Hass,
+  entry_id: string,
+  node: number,
+  group: string,
+) => call<CmiObject[]>(hass, "get_objects", { entry_id, node, group });
+
+export const getDetails = (
+  hass: Hass,
+  entry_id: string,
+  node: number,
+  group: string,
+  instance: number,
+  refresh = false,
+) =>
+  call<Details>(hass, "get_details", {
+    entry_id,
+    node,
+    group,
+    instance,
+    refresh,
+  });
+
+export const refreshNode = (hass: Hass, entry_id: string, node: number) =>
+  call<null>(hass, "refresh", { entry_id, node });
+
+export const setCredentials = (
+  hass: Hass,
+  entry_id: string,
+  node: number,
+  level: Level,
+  password: string | null,
+) => call<null>(hass, "set_credentials", { entry_id, node, level, password });
+
+export const listPages = (hass: Hass, entry_id: string) =>
+  call<Page[]>(hass, "list_pages", { entry_id });
+
+export const saveDraft = (
+  hass: Hass,
+  entry_id: string,
+  page: string | null,
+  draft: Draft,
+) =>
+  call<{ page: string }>(hass, "save_draft", { entry_id, page, ...draft });
+
+export const discardDraft = (hass: Hass, entry_id: string, page: string) =>
+  call<null>(hass, "discard_draft", { entry_id, page });
+
+export const publishPage = (hass: Hass, entry_id: string, page: string) =>
+  call<PublishResult>(hass, "publish_page", { entry_id, page });
+
+export const deletePage = (hass: Hass, entry_id: string, page: string) =>
+  call<null>(hass, "delete_page", { entry_id, page });
+
+/** The state of a page as the user sees it: its draft, or what is published. */
+export function workingCopy(page: Page): Draft {
+  return (
+    page.draft ?? {
+      title: page.title,
+      scan_interval: page.scan_interval,
+      objects: page.objects,
+    }
+  );
+}
+
+export function sameObject(a: PageObject, b: PageObject): boolean {
+  return (
+    a.node === b.node &&
+    a.object_class === b.object_class &&
+    a.instance === b.instance &&
+    a.point === b.point
+  );
+}

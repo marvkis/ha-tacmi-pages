@@ -1,0 +1,16 @@
+{
+  "name": "ta-cmi-panel",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild src/ta-cmi-panel.ts --bundle --minify --format=esm --target=es2021 --legal-comments=none --outfile=../custom_components/ta_cmi_pages/frontend/ta-cmi-panel.js",
+    "check": "tsc --noEmit"
+  },
+  "dependencies": {
+    "lit": "3.3.3"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "typescript": "5.9.3"
+  }
+}

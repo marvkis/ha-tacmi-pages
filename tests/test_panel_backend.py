@@ -135,8 +135,12 @@ class FakeCmi:
     async def _upload(self, method: str, url: Any, data: Any) -> Any:
         if self.upload_fails:
             raise aiohttp.ClientError("upload failed")
-        options, _headers, value = data._fields[0]
-        self.files[options["filename"]] = value
+        # the web server of the C.M.I. only handles a complete body, it hangs on a stream
+        assert isinstance(data, bytes)
+        head, _, rest = data.partition(b"\r\n\r\n")
+        name = re.search(rb'filename="([^"]+)"', head).group(1).decode()
+        boundary = head.split(b"\r\n", 1)[0]
+        self.files[name] = rest.rpartition(b"\r\n" + boundary)[0]
         return self._response(url, "100#Data upload was successful!")
 
     async def _delete(self, method: str, url: Any, data: Any) -> Any:
@@ -365,6 +369,7 @@ async def test_publish_creates_page_at_the_top_and_entities(
     page = await _draft(ws, [INPUT_VALUE])
     response = await ws("publish_page", page=page)
     assert response["success"], response
+    assert response["result"]["id"] == page
     assert response["result"]["page_id"] == MAX_PAGE_ID
     assert response["result"]["warnings"] == []
     await hass.async_block_till_done()
@@ -520,6 +525,23 @@ async def test_panel_works_while_a_page_keeps_the_entry_from_loading(
     await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()
     assert (await ws("get_nodes"))["success"]
+
+
+async def test_publishing_repairs_an_entry_waiting_for_its_page(
+    hass: HomeAssistant, ws: Any, fake_cmi: FakeCmi, entry: MockConfigEntry
+) -> None:
+    page = await _draft(ws, [INPUT_VALUE])
+    result = (await ws("publish_page", page=page))["result"]
+    await hass.async_block_till_done()
+
+    del fake_cmi.files[f"{result['page_id']}.CGI"]
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert entry.state is ConfigEntryState.SETUP_RETRY
+
+    assert (await ws("publish_page", page=result["id"]))["success"]
+    await hass.async_block_till_done()
+    assert entry.state is ConfigEntryState.LOADED
 
 
 async def test_non_admin_is_refused(

@@ -12,7 +12,7 @@ from collections.abc import Iterable
 from types import MappingProxyType
 from typing import Any
 
-from homeassistant.config_entries import ConfigEntry, ConfigSubentry
+from homeassistant.config_entries import ConfigEntry, ConfigEntryState, ConfigSubentry
 from homeassistant.const import CONF_SCAN_INTERVAL
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
@@ -206,6 +206,8 @@ class PagePublisher:
         if subentry is None:
             subentry = ConfigSubentry(
                 data=MappingProxyType(data),
+                # a page keeps its id from draft to subentry
+                subentry_id=page,
                 subentry_type=SUBENTRY_TYPE_PAGE,
                 title=title,
                 unique_id=str(page_id),
@@ -216,6 +218,10 @@ class PagePublisher:
             self._hass.config_entries.async_update_subentry(
                 self._entry, subentry, data=data, title=title
             )
+        # while an entry waits for its pages there is no update listener: this may have been the
+        # page it was waiting for
+        if self._entry.state is ConfigEntryState.SETUP_RETRY:
+            self._hass.config_entries.async_schedule_reload(self._entry.entry_id)
         return {"id": subentry.subentry_id, "page_id": page_id, "warnings": warnings}
 
     def _free_page_id(self, files: Iterable[str]) -> int:

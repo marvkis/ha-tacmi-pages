@@ -23,3 +23,6 @@ htmlcov/
 
 # Local test instance credentials (never commit)
 test_config.local.json
+
+# Frontend toolchain
+node_modules/

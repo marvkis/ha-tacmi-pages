@@ -1,0 +1,366 @@
+import { LitElement, css, html, nothing, type TemplateResult } from "lit";
+import { property, state } from "lit/decorators.js";
+
+import {
+  getGroups,
+  getNodes,
+  getObjects,
+  type Cmi,
+  type CmiObject,
+  type DeviceNode,
+  type Group,
+  type Hass,
+} from "./api";
+import { errorText, translator } from "./localize";
+import { sharedStyles } from "./styles";
+
+export type Selection =
+  | { kind: "node"; entryId: string; node: DeviceNode }
+  | {
+      kind: "object";
+      entryId: string;
+      node: number;
+      group: string;
+      instance: number;
+    };
+
+/** One level of the tree that is read when it is opened. */
+interface Branch<T> {
+  loading: boolean;
+  error?: string;
+  items?: T[];
+}
+
+export class TreeView extends LitElement {
+  @property({ attribute: false }) hass!: Hass;
+  @property({ attribute: false }) cmis: Cmi[] = [];
+  @property({ attribute: false }) selection: Selection | null = null;
+
+  @state() private _open = new Set<string>();
+  @state() private _nodes: Record<string, Branch<DeviceNode>> = {};
+  @state() private _groups: Record<string, Branch<Group>> = {};
+  @state() private _objects: Record<string, Branch<CmiObject>> = {};
+
+  private get _t() {
+    return translator(this.hass.language);
+  }
+
+  protected override willUpdate(changed: Map<string, unknown>): void {
+    if (changed.has("cmis")) {
+      for (const cmi of this.cmis) {
+        if (!this._nodes[cmi.entry_id]) {
+          this._open = new Set(this._open).add(cmi.entry_id);
+          void this._loadNodes(cmi.entry_id);
+        }
+      }
+    }
+  }
+
+  private async _load<T>(
+    read: () => Promise<T[]>,
+    store: (branch: Branch<T>) => void,
+  ): Promise<void> {
+    store({ loading: true });
+    try {
+      store({ loading: false, items: await read() });
+    } catch (err) {
+      store({ loading: false, error: errorText(this._t, err) });
+    }
+  }
+
+  private _loadNodes(entryId: string): Promise<void> {
+    return this._load(
+      () => getNodes(this.hass, entryId),
+      (branch) => {
+        this._nodes = { ...this._nodes, [entryId]: branch };
+      },
+    );
+  }
+
+  private _toggle(key: string): boolean {
+    const open = new Set(this._open);
+    const opened = !open.delete(key);
+    if (opened) {
+      open.add(key);
+    }
+    this._open = open;
+    return opened;
+  }
+
+  private _select(selection: Selection): void {
+    this.dispatchEvent(
+      new CustomEvent("select-item", { detail: selection, composed: true }),
+    );
+  }
+
+  private _nodeClicked(entryId: string, node: DeviceNode): void {
+    this._select({ kind: "node", entryId, node });
+    const key = `${entryId}/${node.node}`;
+    if (node.supported && this._toggle(key) && !this._groups[key]) {
+      void this._load(
+        () => getGroups(this.hass, entryId, node.node),
+        (branch) => {
+          this._groups = { ...this._groups, [key]: branch };
+        },
+      );
+    }
+  }
+
+  private _groupClicked(entryId: string, node: number, group: Group): void {
+    const key = `${entryId}/${node}/${group.key}`;
+    // the list carries the current values, so it is read every time it opens
+    if (group.implemented && this._toggle(key)) {
+      void this._load(
+        () => getObjects(this.hass, entryId, node, group.key),
+        (branch) => {
+          this._objects = { ...this._objects, [key]: branch };
+        },
+      );
+    }
+  }
+
+  /** Forget everything read below a device, after it was refreshed. */
+  reloadNode(entryId: string, node: number): void {
+    const prefix = `${entryId}/${node}`;
+    const without = <T>(branches: Record<string, T>) =>
+      Object.fromEntries(
+        Object.entries(branches).filter(
+          ([key]) => key !== prefix && !key.startsWith(`${prefix}/`),
+        ),
+      );
+    this._groups = without(this._groups);
+    this._objects = without(this._objects);
+    this._open = new Set(
+      [...this._open].filter(
+        (key) => key !== prefix && !key.startsWith(`${prefix}/`),
+      ),
+    );
+    void this._loadNodes(entryId);
+  }
+
+  private _status<T>(
+    branch: Branch<T> | undefined,
+    empty: string,
+  ): TemplateResult | typeof nothing {
+    if (!branch || branch.loading) {
+      return html`<div class="status muted small">
+        ${this._t("common.loading")}
+      </div>`;
+    }
+    if (branch.error) {
+      return html`<div class="status error small">${branch.error}</div>`;
+    }
+    return branch.items?.length
+      ? nothing
+      : html`<div class="status muted small">${empty}</div>`;
+  }
+
+  private _caret(open: boolean, visible = true): TemplateResult {
+    return html`<span class="caret" aria-hidden="true"
+      >${visible ? (open ? "▾" : "▸") : ""}</span
+    >`;
+  }
+
+  private _renderObject(entryId: string, node: number, group: string, object: CmiObject) {
+    const selection = this.selection;
+    const selected =
+      selection?.kind === "object" &&
+      selection.entryId === entryId &&
+      selection.node === node &&
+      selection.group === group &&
+      selection.instance === object.instance;
+    return html`<li>
+      <button
+        class="item depth3 ${selected ? "selected" : ""}"
+        aria-current=${selected ? "true" : "false"}
+        @click=${() =>
+          this._select({
+            kind: "object",
+            entryId,
+            node,
+            group,
+            instance: object.instance,
+          })}
+      >
+        ${this._caret(false, false)}
+        <span class="name">${object.instance}: ${object.name}</span>
+        <span class="value muted small">${object.values.join(" · ")}</span>
+      </button>
+    </li>`;
+  }
+
+  private _renderGroup(entryId: string, node: number, group: Group) {
+    const key = `${entryId}/${node}/${group.key}`;
+    const open = this._open.has(key);
+    const branch = this._objects[key];
+    return html`<li>
+      <button
+        class="item depth2"
+        ?disabled=${!group.implemented}
+        aria-expanded=${open ? "true" : "false"}
+        @click=${() => this._groupClicked(entryId, node, group)}
+      >
+        ${this._caret(open, group.implemented)}
+        <span class="name">${group.label}</span>
+        ${group.implemented
+          ? nothing
+          : html`<span class="chip">${this._t("tree.later")}</span>`}
+      </button>
+      ${open
+        ? html`${this._status(branch, this._t("tree.no_objects"))}
+            <ul>
+              ${branch?.items?.map((object) =>
+                this._renderObject(entryId, node, group.key, object),
+              )}
+            </ul>`
+        : nothing}
+    </li>`;
+  }
+
+  private _renderNode(entryId: string, node: DeviceNode) {
+    const t = this._t;
+    const key = `${entryId}/${node.node}`;
+    const open = this._open.has(key);
+    const branch = this._groups[key];
+    const selected =
+      this.selection?.kind === "node" &&
+      this.selection.entryId === entryId &&
+      this.selection.node.node === node.node;
+    return html`<li>
+      <button
+        class="item depth1 ${selected ? "selected" : ""}"
+        aria-expanded=${open ? "true" : "false"}
+        @click=${() => this._nodeClicked(entryId, node)}
+      >
+        ${this._caret(open, node.supported)}
+        <span class="name">${t("tree.can_id", { node: node.node })} · ${node.type}</span>
+        <span class="value muted small">
+          ${node.version ? `v${node.version}` : ""}
+          ${node.serial ? ` · ${node.serial}` : ""}
+          ${node.supported ? "" : t("tree.no_menu")}
+        </span>
+        ${node.changed
+          ? html`<span class="chip warning">${t("tree.changed")}</span>`
+          : nothing}
+      </button>
+      ${open
+        ? html`${this._status(branch, t("common.none"))}
+            <ul>
+              ${branch?.items?.map((group) =>
+                this._renderGroup(entryId, node.node, group),
+              )}
+            </ul>`
+        : nothing}
+    </li>`;
+  }
+
+  private _renderCmi(cmi: Cmi) {
+    const t = this._t;
+    const open = this._open.has(cmi.entry_id);
+    const branch = this._nodes[cmi.entry_id];
+    return html`<li>
+      <button
+        class="item depth0"
+        aria-expanded=${open ? "true" : "false"}
+        @click=${() => this._toggle(cmi.entry_id)}
+      >
+        ${this._caret(open)}
+        <span class="name cmi">${cmi.title}</span>
+        ${cmi.state === "loaded"
+          ? nothing
+          : html`<span class="chip warning">${t("cmi.not_loaded")}</span>`}
+      </button>
+      ${open
+        ? html`${this._status(branch, t("tree.no_devices"))}
+            <ul>
+              ${branch?.items?.map((node) =>
+                this._renderNode(cmi.entry_id, node),
+              )}
+            </ul>`
+        : nothing}
+    </li>`;
+  }
+
+  protected override render() {
+    return html`<ul class="root">
+      ${this.cmis.map((cmi) => this._renderCmi(cmi))}
+    </ul>`;
+  }
+
+  static override styles = [
+    sharedStyles,
+    css`
+      ul {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+      }
+      .item {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 2px 8px;
+        width: 100%;
+        text-align: left;
+        color: var(--primary-text-color);
+        border: 0;
+        border-radius: 8px;
+        padding: 8px;
+      }
+      .item:disabled {
+        color: var(--secondary-text-color);
+        opacity: 1;
+      }
+      .item.selected {
+        background: var(--secondary-background-color);
+        box-shadow: inset 3px 0 0 var(--primary-color);
+      }
+      .depth1 {
+        padding-left: 24px;
+      }
+      .depth2 {
+        padding-left: 40px;
+      }
+      .depth3 {
+        padding-left: 56px;
+      }
+      .caret {
+        display: inline-block;
+        width: 1em;
+        color: var(--secondary-text-color);
+      }
+      .name {
+        min-width: 0;
+        overflow-wrap: anywhere;
+      }
+      .name.cmi {
+        font-weight: 500;
+      }
+      .value {
+        margin-left: auto;
+        overflow-wrap: anywhere;
+      }
+      .status {
+        padding: 6px 8px 6px 64px;
+      }
+      @media (max-width: 500px) {
+        .depth1 {
+          padding-left: 16px;
+        }
+        .depth2 {
+          padding-left: 24px;
+        }
+        .depth3 {
+          padding-left: 32px;
+        }
+        .status {
+          padding-left: 32px;
+        }
+      }
+    `,
+  ];
+}
+
+if (!customElements.get("ta-cmi-tree-view")) {
+  customElements.define("ta-cmi-tree-view", TreeView);
+}

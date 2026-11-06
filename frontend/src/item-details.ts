@@ -1,0 +1,451 @@
+import { LitElement, css, html, nothing } from "lit";
+import { property, state } from "lit/decorators.js";
+
+import {
+  getDetails,
+  refreshNode,
+  sameObject,
+  setCredentials,
+  workingCopy,
+  type Details,
+  type DeviceNode,
+  type Hass,
+  type Level,
+  type Page,
+  type PageObject,
+  type Point,
+} from "./api";
+import { errorText, translator, type TextKey } from "./localize";
+import type { PageStore } from "./page-store";
+import { sharedStyles } from "./styles";
+
+const DEFAULT_SCAN_INTERVAL = 30;
+
+/** Summary and current values of an object, and its links to API pages. */
+export class ObjectDetails extends LitElement {
+  @property({ attribute: false }) hass!: Hass;
+  @property() entryId = "";
+  @property({ type: Number }) node = 0;
+  @property() group = "";
+  @property({ type: Number }) instance = 0;
+  @property({ attribute: false }) pages: Page[] = [];
+  @property({ attribute: false }) store!: PageStore;
+
+  @state() private _details: Details | null = null;
+  @state() private _error = "";
+  @state() private _loading = false;
+  @state() private _newPageName = "";
+
+  private get _t() {
+    return translator(this.hass.language);
+  }
+
+  protected override willUpdate(changed: Map<string, unknown>): void {
+    if (
+      ["entryId", "node", "group", "instance"].some((key) => changed.has(key))
+    ) {
+      void this._load(false);
+    }
+  }
+
+  private async _load(refresh: boolean): Promise<void> {
+    const request = `${this.entryId}/${this.node}/${this.group}/${this.instance}`;
+    this._loading = true;
+    this._error = "";
+    if (!refresh) {
+      this._details = null;
+    }
+    try {
+      const details = await getDetails(
+        this.hass,
+        this.entryId,
+        this.node,
+        this.group,
+        this.instance,
+        refresh,
+      );
+      // an answer for an object that is no longer selected must not replace the current one
+      if (request === `${this.entryId}/${this.node}/${this.group}/${this.instance}`) {
+        this._details = details;
+      }
+    } catch (err) {
+      this._error = errorText(this._t, err);
+    } finally {
+      this._loading = false;
+    }
+  }
+
+  private _pointLabel(point: string): string {
+    return this._t(`point.${this.group}.${point}` as TextKey);
+  }
+
+  private _object(point: Point, writable = false): PageObject {
+    return {
+      node: this.node,
+      object_class: this.group,
+      instance: this.instance,
+      point: point.point,
+      description: `${this._details?.name ?? ""} ${this._pointLabel(point.point)}`.trim(),
+      writable,
+    };
+  }
+
+  private async _edit(
+    page: Page,
+    change: (objects: PageObject[]) => PageObject[],
+  ): Promise<void> {
+    this._error = "";
+    try {
+      await this.store.edit(this.entryId, page.id, (draft) => ({
+        objects: change(draft.objects),
+      }));
+    } catch (err) {
+      this._error = errorText(this._t, err);
+    }
+  }
+
+  private _toggleLink(page: Page, point: Point, linked: boolean): void {
+    const wanted = this._object(point);
+    void this._edit(page, (objects) => {
+      const others = objects.filter((obj) => !sameObject(obj, wanted));
+      return linked ? [...others, wanted] : others;
+    });
+  }
+
+  private _toggleWritable(page: Page, point: Point, writable: boolean): void {
+    const wanted = this._object(point);
+    void this._edit(page, (objects) =>
+      objects.map((obj) =>
+        sameObject(obj, wanted) ? { ...obj, writable } : obj,
+      ),
+    );
+  }
+
+  private async _createPage(): Promise<void> {
+    this._error = "";
+    try {
+      await this.store.create(this.entryId, {
+        title: this._newPageName,
+        scan_interval: DEFAULT_SCAN_INTERVAL,
+        objects: [],
+      });
+      this._newPageName = "";
+    } catch (err) {
+      this._error = errorText(this._t, err);
+    }
+  }
+
+  private _renderLink(page: Page, point: Point) {
+    const t = this._t;
+    const wanted = this._object(point);
+    const draft = workingCopy(page);
+    const linked = draft.objects.find((obj) => sameObject(obj, wanted));
+    return html`<div class="link">
+      <label class="check">
+        <input
+          type="checkbox"
+          .checked=${linked !== undefined}
+          @change=${(event: Event) =>
+            this._toggleLink(
+              page,
+              point,
+              (event.target as HTMLInputElement).checked,
+            )}
+        />
+        ${draft.title}
+      </label>
+      ${linked && point.changeable
+        ? html`<label class="check small" title=${t("details.writable_hint")}>
+            <input
+              type="checkbox"
+              .checked=${linked.writable}
+              @change=${(event: Event) =>
+                this._toggleWritable(
+                  page,
+                  point,
+                  (event.target as HTMLInputElement).checked,
+                )}
+            />
+            ${t("details.writable")}
+          </label>`
+        : nothing}
+    </div>`;
+  }
+
+  private _renderPoint(point: Point) {
+    const t = this._t;
+    const pages = this.pages.filter((page) => page.managed);
+    return html`<div class="point">
+      <div class="row">
+        <strong>${this._pointLabel(point.point)}</strong>
+        <span class="spacer"></span>
+        ${point.value !== null
+          ? html`<span>${point.value}</span>`
+          : html`<span class="muted small">${t("details.no_value")}</span>`}
+      </div>
+      ${pages.map((page) => this._renderLink(page, point))}
+    </div>`;
+  }
+
+  protected override render() {
+    const t = this._t;
+    const details = this._details;
+    if (this._error && !details) {
+      return html`<div class="error">${this._error}</div>`;
+    }
+    if (!details) {
+      return html`<div class="muted">${t("common.loading")}</div>`;
+    }
+    return html`
+      <div class="row">
+        <h2>${details.instance}: ${details.name}</h2>
+        ${details.pair ? html`<span class="chip">${t("tree.pair")}</span>` : nothing}
+        <span class="spacer"></span>
+        <button ?disabled=${this._loading} @click=${() => this._load(true)}>
+          ${t("common.refresh")}
+        </button>
+      </div>
+      ${this._error ? html`<div class="error">${this._error}</div>` : nothing}
+      <h3>${t("details.summary")}</h3>
+      <dl>
+        ${Object.entries(details.fields).map(
+          ([key, value]) =>
+            html`<dt>${t(`field.${key}` as TextKey)}</dt>
+              <dd>${value ?? "–"}</dd>`,
+        )}
+      </dl>
+      ${details.settings.length
+        ? html`<details>
+            <summary>${t("details.settings")}</summary>
+            <dl>
+              ${details.settings.map(
+                (row) =>
+                  html`<dt>${row.label ?? row.section ?? ""}</dt>
+                    <dd>${row.value}</dd>`,
+              )}
+            </dl>
+          </details>`
+        : nothing}
+      <h3>${t("details.values")}</h3>
+      ${details.points.map((point) => this._renderPoint(point))}
+      ${this.pages.some((page) => page.managed)
+        ? nothing
+        : html`<p class="muted small">${t("details.no_pages")}</p>`}
+      <form
+        class="row new-page"
+        @submit=${(event: Event) => {
+          event.preventDefault();
+          void this._createPage();
+        }}
+      >
+        <input
+          type="text"
+          aria-label=${t("details.new_page_name")}
+          placeholder=${t("details.new_page_name")}
+          .value=${this._newPageName}
+          @input=${(event: Event) => {
+            this._newPageName = (event.target as HTMLInputElement).value;
+          }}
+        />
+        <button ?disabled=${!this._newPageName.trim()}>
+          + ${t("details.new_page")}
+        </button>
+      </form>
+      ${this.pages.some((page) => page.managed && page.draft)
+        ? html`<p class="muted small">${t("details.draft_hint")}</p>`
+        : nothing}
+    `;
+  }
+
+  static override styles = [
+    sharedStyles,
+    css`
+      .point {
+        border-top: 1px solid var(--divider-color);
+        padding: 12px 0;
+      }
+      .link {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0 16px;
+        margin-top: 4px;
+      }
+      .new-page {
+        border-top: 1px solid var(--divider-color);
+        padding-top: 12px;
+      }
+      details {
+        margin-top: 12px;
+      }
+      summary {
+        cursor: pointer;
+        color: var(--primary-color);
+        margin-bottom: 8px;
+      }
+    `,
+  ];
+}
+
+const LEVELS: Level[] = ["fachmann", "experte"];
+
+/** Facts about a device, its passwords and the refresh of its cache. */
+export class NodeDetails extends LitElement {
+  @property({ attribute: false }) hass!: Hass;
+  @property() entryId = "";
+  @property({ attribute: false }) node!: DeviceNode;
+
+  @state() private _passwords: Partial<Record<Level, string>> = {};
+  @state() private _stored: Record<Level, boolean> = {
+    fachmann: false,
+    experte: false,
+  };
+  @state() private _errors: Partial<Record<Level, string>> = {};
+  @state() private _busy = false;
+
+  private get _t() {
+    return translator(this.hass.language);
+  }
+
+  protected override willUpdate(changed: Map<string, unknown>): void {
+    if (changed.has("node")) {
+      this._stored = { ...this.node.credentials };
+      this._passwords = {};
+      this._errors = {};
+    }
+  }
+
+  private async _save(level: Level, password: string | null): Promise<void> {
+    this._busy = true;
+    this._errors = { ...this._errors, [level]: undefined };
+    try {
+      await setCredentials(
+        this.hass,
+        this.entryId,
+        this.node.node,
+        level,
+        password,
+      );
+      this._stored = { ...this._stored, [level]: password !== null };
+      this._passwords = { ...this._passwords, [level]: "" };
+    } catch (err) {
+      this._errors = { ...this._errors, [level]: errorText(this._t, err) };
+    } finally {
+      this._busy = false;
+    }
+  }
+
+  private async _refresh(): Promise<void> {
+    this._busy = true;
+    try {
+      await refreshNode(this.hass, this.entryId, this.node.node);
+      this.dispatchEvent(
+        new CustomEvent("node-refreshed", {
+          detail: { entryId: this.entryId, node: this.node.node },
+          composed: true,
+        }),
+      );
+    } finally {
+      this._busy = false;
+    }
+  }
+
+  private _renderLevel(level: Level) {
+    const t = this._t;
+    const password = this._passwords[level] ?? "";
+    return html`<form
+      class="level"
+      @submit=${(event: Event) => {
+        event.preventDefault();
+        void this._save(level, password);
+      }}
+    >
+      <div class="row">
+        <label for=${level}>${t(`node.level.${level}`)}</label>
+        ${this._stored[level]
+          ? html`<span class="chip">${t("node.stored")}</span>`
+          : nothing}
+      </div>
+      <div class="row">
+        <input
+          id=${level}
+          type="password"
+          autocomplete="off"
+          .value=${password}
+          @input=${(event: Event) => {
+            this._passwords = {
+              ...this._passwords,
+              [level]: (event.target as HTMLInputElement).value,
+            };
+          }}
+        />
+        <button ?disabled=${this._busy || !password}>${t("node.save")}</button>
+        ${this._stored[level]
+          ? html`<button
+              type="button"
+              class="danger"
+              ?disabled=${this._busy}
+              @click=${() => this._save(level, null)}
+            >
+              ${t("node.remove")}
+            </button>`
+          : nothing}
+      </div>
+      ${this._errors[level]
+        ? html`<div class="error small">${this._errors[level]}</div>`
+        : nothing}
+    </form>`;
+  }
+
+  protected override render() {
+    const t = this._t;
+    const node = this.node;
+    return html`
+      <div class="row">
+        <h2>${t("tree.can_id", { node: node.node })} · ${node.type}</h2>
+        <span class="spacer"></span>
+        ${node.supported
+          ? html`<button ?disabled=${this._busy} @click=${this._refresh}>
+              ${t("node.refresh")}
+            </button>`
+          : nothing}
+      </div>
+      <h3>${t("node.title")}</h3>
+      <dl>
+        <dt>${t("node.type")}</dt>
+        <dd>${node.type}</dd>
+        <dt>${t("node.version")}</dt>
+        <dd>${node.version ?? "–"}</dd>
+        <dt>${t("node.serial")}</dt>
+        <dd>${node.serial ?? "–"}</dd>
+      </dl>
+      ${node.supported
+        ? html`<h3>${t("node.credentials")}</h3>
+            <p class="muted small">${t("node.credentials_hint")}</p>
+            ${LEVELS.map((level) => this._renderLevel(level))}`
+        : html`<p class="muted">${t("tree.no_menu")}</p>`}
+    `;
+  }
+
+  static override styles = [
+    sharedStyles,
+    css`
+      .level {
+        margin-top: 12px;
+      }
+      .level label {
+        font-weight: 500;
+      }
+      .level .row + .row {
+        margin-top: 4px;
+      }
+    `,
+  ];
+}
+
+if (!customElements.get("ta-cmi-object-details")) {
+  customElements.define("ta-cmi-object-details", ObjectDetails);
+}
+if (!customElements.get("ta-cmi-node-details")) {
+  customElements.define("ta-cmi-node-details", NodeDetails);
+}
