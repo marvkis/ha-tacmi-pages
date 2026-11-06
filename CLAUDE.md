@@ -179,5 +179,6 @@ component symlinked in, plus a fake C.M.I. See `../ha-dev/README.md`. Restart HA
   are kept in `tests/test_menu.py` (from `tests/fixtures/function_pages.json.gz`), so that nothing drops out unseen. Values without
   an address in the menu cannot be exported: they repeat inputs or outputs, except for 8 of them (`seit`, `um`, `Status`,
   `Kalibrierwert`). Matching them by value would risk entities with a wrong value, so it was left out on purpose.
-- The actions of functions were not pressed on a real C.M.I., only their requests are tested against what the menu sends.
+- Pressing an action was verified on a real C.M.I. with a step switch (`Stufe +`/`Stufe -`); a deactivated action is ignored by the
+  controller. For an action held while pressed, only its requests are verified: the blind in the test setup shows no effect.
 - The file of a generated page stays on the SD card when its subentry is deleted through the integration card.
