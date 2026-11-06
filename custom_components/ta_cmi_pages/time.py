@@ -3,17 +3,20 @@
 from __future__ import annotations
 
 from datetime import time
+from typing import Any
 
 from homeassistant.components.time import TimeEntity
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .commands import format_time_of_day, minutes_to_time
+from .commands import format_clock, format_time_of_day, minutes_to_time
 from .coordinator import CmiConfigEntry
 from .entity import CmiEntity, async_setup_dynamic_entities
 
 # writes go to the C.M.I. one at a time
 PARALLEL_UPDATES = 1
+
+_MINUTES_PER_DAY = 24 * 60
 
 
 async def async_setup_entry(
@@ -33,6 +36,15 @@ class CmiTime(CmiEntity, TimeEntity):
     """
 
     platform_name = "time"
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Tell 24:00 from an unknown value, as the state cannot show it."""
+        attributes = super().extra_state_attributes
+        entry = self.cmi
+        if entry is not None and entry.parsed.value == _MINUTES_PER_DAY:
+            attributes["cmi_value"] = format_clock(_MINUTES_PER_DAY)
+        return attributes
 
     @property
     def native_value(self) -> time | None:

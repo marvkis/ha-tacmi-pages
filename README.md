@@ -115,6 +115,10 @@ Good to know:
 - **Optional passwords per device:** the inputs and parameters of a function need the Fachmann or Experte password of
   the controller, and with it the panel also shows the full settings of an object. Everything else works without them.
   They are stored unencrypted in Home Assistant, in the same way as the C.M.I. credentials.
+- The parameters of many functions have further pages, such as a heating curve, shown below **Parameters** in the tree.
+- A **time program** (function type *Schaltuhr*) has one line per group of values: the days of the week as switches and each time
+  window as a begin and end time, or the whole program. Home Assistant cannot show the time 24:00, so such an entity is
+  `unknown` with the attribute `cmi_value: "24:00"`, and it cannot set this time.
 - A value of a function that has no address in the menu is shown, but cannot be exported. An input of a function can
   only be changed while it has a fixed value and does not come from a sensor.
 - **Entity IDs are stable.** Renaming a value or the object on the controller keeps the entity. Removing a value

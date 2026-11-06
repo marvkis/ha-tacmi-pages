@@ -87,7 +87,8 @@ tests/
 - **Publishing must never overwrite a page without `page_builder.MANAGED_MARKER`**: the C.M.I. overwrites without asking.
 - C.M.I. limits found on real hardware: a line of a page must stay below 120 bytes or the web server drops the connection
   (`page_builder.MAX_LINE_BYTES`); an upload needs a complete body, a streamed `aiohttp.FormData` hangs; a wrong menu
-  password is answered with HTTP 200 and a zero token; passwords are part of the login URL, so that request must not
+  password is answered with HTTP 200 and a zero token; the answer to an upload is the status of the last transfer of any kind,
+  so only reading the page back tells whether it worked; passwords are part of the login URL, so that request must not
   put its URL into errors or logs.
 - License is MIT (`LICENSE`). Do not add third-party code with an incompatible license.
 
@@ -171,6 +172,7 @@ component symlinked in, plus a fake C.M.I. See `../ha-dev/README.md`. Restart HA
   Other x2 devices are untested. Whether the version page changes with every relevant reconfiguration is unverified.
 - The bus objects are confirmed on the test controller, except the value of a CAN analog input (`2250`): without a partner
   on the bus it renders empty. It is confirmed by a page of a real system.
-- Functions were verified on a real C.M.I. with a mixer control only. Rows of other function types in a form the parser
-  does not know are left out, e.g. time programs.
+- Every value the parser finds on the pages of all function types was compared with an API page on a real C.M.I. Their numbers
+  are kept in `tests/test_menu.py` (from `tests/fixtures/function_pages.json.gz`), so that nothing drops out unseen. Values without
+  an address in the menu (e.g. total counters) cannot be exported, and the buttons of functions are not offered.
 - The file of a generated page stays on the SD card when its subentry is deleted through the integration card.

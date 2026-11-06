@@ -39,11 +39,22 @@ def build_page(objects: Iterable[PageObject]) -> bytes:
     lines = [f"t <!-- {MANAGED_MARKER} -->"]
     for position, obj in enumerate(objects):
         write_address = obj.write_address
+        description = sanitize_description(obj.key, obj.description)
+        if obj.data_point.button:
+            # the value is the second CSS class of the button
+            changeable = f' adresse="{write_address}"' if write_address else ""
+            lines += [
+                f't <div id="pos{position}" class="buttonx2',
+                f"c o c {obj.read_address}",
+                f't "{changeable}>',
+                f"{_NAME_PREFIX}{obj.key} {description}",
+                "t </div>",
+            ]
+            continue
         changeable = f' class="changex2" adresse="{write_address}"' if write_address else ""
         lines += [
             f't <div id="pos{position}"{changeable}>',
-            f"{_NAME_PREFIX}{obj.key} {sanitize_description(obj.key, obj.description)}"
-            f"{_NAME_SUFFIX}",
+            f"{_NAME_PREFIX}{obj.key} {description}{_NAME_SUFFIX}",
             f"c o c {obj.read_address}",
             "t </div>",
         ]

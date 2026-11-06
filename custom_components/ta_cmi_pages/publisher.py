@@ -190,7 +190,11 @@ class PagePublisher:
             raise PublishError("foreign_page", f"Page {page_id} was not generated here")
 
         await client.async_upload_page(page_id, build_page(objects))
-        warnings = await self._async_check_page(page_id, objects, old_objects, file_exists)
+        try:
+            warnings = await self._async_check_page(page_id, objects)
+        except CmiError:
+            await self._async_restore_page(page_id, old_objects, file_exists)
+            raise
 
         title = draft["title"] if draft else subentry.title
         scan_interval = draft["scan_interval"] if draft else subentry.data.get(CONF_SCAN_INTERVAL)
@@ -237,22 +241,23 @@ class PagePublisher:
                 return page_id
         raise PublishError("no_free_page_id")
 
-    async def _async_check_page(
-        self,
-        page_id: int,
-        objects: list[PageObject],
-        old_objects: list[PageObject],
-        existed: bool,
-    ) -> list[str]:
-        """Read the uploaded page back and return the objects it cannot deliver."""
-        entries = parse_page(await self._client.async_get_page(page_id))
-        if not entries:
-            # a page without any value would keep the whole entry from loading: put back what
-            # was there before
+    async def _async_restore_page(
+        self, page_id: int, old_objects: list[PageObject], existed: bool
+    ) -> None:
+        """Put back what was there before a page that cannot be used, as far as possible."""
+        try:
             if existed and old_objects:
                 await self._client.async_upload_page(page_id, build_page(old_objects))
             elif not existed:
                 await self._client.async_delete_page(page_id)
+        except CmiError as err:
+            _LOGGER.warning("Could not restore page %s: %s", page_id, err)
+
+    async def _async_check_page(self, page_id: int, objects: list[PageObject]) -> list[str]:
+        """Read the uploaded page back and return the objects it cannot deliver."""
+        entries = parse_page(await self._client.async_get_page(page_id))
+        if not entries:
+            # a page without any value would keep the whole entry from loading
             raise PublishError("page_unreadable", f"Page {page_id} delivers no values")
         by_name = {entry.short_name: entry for entry in entries}
         warnings = []

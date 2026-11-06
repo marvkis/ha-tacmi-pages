@@ -245,7 +245,7 @@ class _PageParser(HTMLParser):
 
 def _split_value_entry(text: str) -> tuple[str, str, str] | None:
     """Split '<name> <description>: <value>' into its three parts."""
-    sb = text.lstrip()
+    sb = text.strip()
     lids = sb.rfind(":")
     if lids > 0 and len(sb) - lids == 3:
         # the value might be a time ('12:30'), so the separator is the colon before it

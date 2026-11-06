@@ -20,6 +20,7 @@ from homeassistant.helpers.storage import Store
 
 from .addressing import (
     FUNCTION_SECTION_PAGES,
+    FUNCTION_SUB_PREFIX,
     FUNCTION_TYPE_INDEX,
     FUNCTION_UNNAMED,
     MENU_MAIN,
@@ -27,6 +28,7 @@ from .addressing import (
     OBJECT_CLASSES,
     ObjectClass,
     function_data_point,
+    function_section_page,
     menu_code,
     page_address,
     page_code,
@@ -35,14 +37,17 @@ from .api import CmiClient, CmiError
 from .const import DOMAIN
 from .menu import (
     ListRow,
+    Schedule,
     has_device_menu,
     is_login_page,
     parse_detail_page,
+    parse_function_links,
     parse_function_page,
     parse_list_page,
     parse_login_response,
     parse_main_menu,
     parse_nodes,
+    parse_schedule_page,
     parse_version_page,
 )
 from .parser import parse_changer_page
@@ -318,15 +323,42 @@ class Catalog:
             self._storage.async_schedule_save()
         return function_type
 
+    async def async_get_function_links(self, node: int, instance: int) -> list[dict[str, str]]:
+        """Return the further pages of the parameters of a function, from the cache if possible."""
+        cache = self._node_cache(node).setdefault("function_links", {})
+        links = cache.get(str(instance))
+        if links is None:
+            html = await self._async_menu_page(
+                node, page_code(node, instance - 1, FUNCTION_SECTION_PAGES["parameters"])
+            )
+            links = [
+                {"section": section, "label": label}
+                for section, label in parse_function_links(html)
+            ]
+            cache[str(instance)] = links
+            self._storage.async_schedule_save()
+        return links
+
     async def async_get_function_section(
         self, node: int, instance: int, section: str, *, refresh: bool = False
     ) -> dict[str, Any]:
         """Return the values of a section of a function, always read live."""
-        page_type = FUNCTION_SECTION_PAGES.get(section)
+        page_type = function_section_page(section)
         if page_type is None:
             raise CmiItemNotFound(section)
         html = await self._async_menu_page(node, page_code(node, instance - 1, page_type))
-        values = parse_function_page(html, section)
+        schedule = parse_schedule_page(html)
+        section_label = None
+        if section.startswith(FUNCTION_SUB_PREFIX):
+            links = await self.async_get_function_links(node, instance)
+            section_label = next(
+                (link["label"] for link in links if link["section"] == section), None
+            )
+        values = (
+            []
+            if schedule
+            else parse_function_page(html, section, fallback_label=section_label or "")
+        )
         changeable = await self._async_changeable_points(
             node, instance, section, [value.point for value in values], refresh=refresh
         )
@@ -341,6 +373,8 @@ class Catalog:
             "pair": False,
             "fields": {"function_type": function_type},
             "settings": [],
+            "section_label": section_label,
+            "schedule": _schedule_as_dict(schedule) if schedule else None,
             "points": [
                 {
                     "point": value.point,
@@ -365,7 +399,7 @@ class Catalog:
         """Return which values can be changed; an input only while it has a fixed value."""
         if section == "outputs":
             return {}
-        if section == "parameters":
+        if section == "parameters" or section.startswith(FUNCTION_SUB_PREFIX):
             # the menu only gives an address to a parameter that can be changed
             return {point: True for point in points if point}
         cache = self._node_cache(node).setdefault("function_changeable", {})
@@ -492,6 +526,25 @@ class Catalog:
             stored[level] = password
         self._tokens.pop(node, None)
         await self._storage.async_save()
+
+
+def _schedule_as_dict(schedule: Schedule) -> dict[str, Any]:
+    return {
+        "programs": [
+            {"section": program.section, "label": program.label, "selected": program.selected}
+            for program in schedule.programs
+        ],
+        "days": [
+            {"point": day.point, "label": day.label, "active": day.active} for day in schedule.days
+        ],
+        "windows": [
+            {
+                "begin": {"point": begin.point, "value": begin.value},
+                "end": {"point": end.point, "value": end.value},
+            }
+            for begin, end in schedule.windows
+        ],
+    }
 
 
 def _class_with_objects(key: str) -> ObjectClass:

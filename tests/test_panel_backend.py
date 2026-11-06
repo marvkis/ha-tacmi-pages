@@ -29,6 +29,13 @@ MAIN_MENU = (
     '<div class="menubutton" fadresse="0a075800"><div></div><span>CAN-Bus</span></div>'
     '<div class="menubutton" fadresse="0a0b5800"><div></div><span>Version</span></div>'
 )
+FUNCTION_SCHEDULE = (
+    '<div id="ZEITF">\n<div class="ZEITP"><div class="SEL" fadresse="0a005c11">1</div>'
+    '<div class="" fadresse="0a005c12">2</div></div>\n<div class="WEEKDAY">'
+    '<div class="AKT" badresse="0a00004818b000">Mo</div><div  badresse="0a00004819b000">Di</div>'
+    '</div>\n<div class="ZEITF"><div class="VALUE_C TIME" adresse="10048480a87">05:30</div>'
+    '<span>-</span><div class="VALUE_C TIME" adresse="100486b0a87">23:00</div></div></div>'
+)
 FUNCTION_LIST = (
     '<div class="HEADLINE">Funktionen</div><div class="BOX BOX_FKT"><div class="bez">1: -----</div>'
     '<div class="plus" fadresse="0a005c07"></div></div><div class="BOX BOX_FKT"><div class="bez">'
@@ -51,7 +58,8 @@ FUNCTION_PARAMETERS = (
     '<div id="INHALT"><div class="HEADLINE">-----</div>'
     '<div class="VALUE"><div class="VALUE_B">Modus'
     '</div><div class="VALUE_C" adresse="10048110a87">Normal</div></div><div class="VALUE">'
-    '<div class="VALUE_B">Sollwert</div><div class="VALUE_NC">60.0 °C</div></div></div>'
+    '<div class="VALUE_B">Sollwert</div><div class="VALUE_NC">60.0 °C</div></div>'
+    '<div class="LINK" fadresse="0a005c11">Zeitprogramm</div></div>'
 )
 CAN_OUTPUTS = (
     '<div class="HEADLINE">CAN-Bus</div><div class="BOX BOX_BUS_OUT"><div class="bez">1: Soll</div>'
@@ -126,6 +134,8 @@ class FakeCmi:
         self.files = {"1.CGI": b"t <div>hk1 Designer: \r\nc o c 10020500A91\r\nt </div>\r\n."}
         self.version = _version()
         self.upload_fails = False
+        self.transfer_status = "100#Data upload was successful!"
+        self.page_get_fails = False
         self.type_reads = 0
         self.values = {
             "2050": "17.8 °C",
@@ -135,6 +145,8 @@ class FakeCmi:
             "2D01": "60.0 °C",
             "2B05": "ON",
             "2811": "Normal",
+            "2848": "05:30",
+            "286B": "23:00",
         }
 
     def install(self) -> None:
@@ -180,6 +192,8 @@ class FakeCmi:
             return self._response(url, FUNCTION_INPUTS if logged_in else LOGIN)
         if code == "0a005c05":
             return self._response(url, FUNCTION_PARAMETERS if logged_in else LOGIN)
+        if code == "0a005c11":
+            return self._response(url, FUNCTION_SCHEDULE if logged_in else LOGIN)
         return self._response(url, pages.get(code, LOGIN))
 
     async def _changer(self, method: str, url: Any, data: Any) -> Any:
@@ -203,6 +217,12 @@ class FakeCmi:
             text = _select("Mischerregelung")
         elif address[3:7] == "4B04":  # a fixed value; 4B0A comes from a sensor
             text = _select("ON")
+        elif address[3:7] == "4848":
+            text = (
+                '<input type="hidden" id="changeadr" name="changeadrx2" value="1">'
+                '<input type="number" id="changetotimeh" value="05" max="24" min="0" name="x">'
+                '<input type="number" id="changetotimem" value="30" max="59" min="0" name="x">'
+            )
         elif address[3:7] == "4293":
             text = _select("Auto")
         elif address[3:7] == "22D0":
@@ -230,7 +250,7 @@ class FakeCmi:
         name = re.search(rb'filename="([^"]+)"', head).group(1).decode()
         boundary = head.split(b"\r\n", 1)[0]
         self.files[name] = rest.rpartition(b"\r\n" + boundary)[0]
-        return self._response(url, "100#Data upload was successful!")
+        return self._response(url, self.transfer_status)
 
     async def _delete(self, method: str, url: Any, data: Any) -> Any:
         name = url.query["ddel"].rsplit("\\", 1)[-1]
@@ -239,6 +259,8 @@ class FakeCmi:
 
     async def _page(self, method: str, url: Any, data: Any) -> Any:
         name = url.path.rsplit("/", 1)[-1].replace(".cgi", ".CGI")
+        if self.page_get_fails and name != "1.CGI":
+            raise aiohttp.ClientError("reading the page failed")
         source = self.files.get(name)
         if source is None:
             return self._response(url, status=404)
@@ -246,6 +268,8 @@ class FakeCmi:
         for line in source.decode().split("\r\n"):
             if line.startswith("t "):
                 out.append(line[2:])
+            elif line.startswith("c o c 2"):
+                out.append("visible1")
             elif line.startswith("c o c "):
                 out.append(self.values.get(line[9:13], "No data found!"))
         return self._response(url, "\r\n".join(out))
@@ -488,9 +512,64 @@ async def test_function_values_with_a_password(ws: Any) -> None:
     ]
 
 
-async def test_function_of_an_unknown_section(ws: Any) -> None:
-    response = await ws("get_details", node=10, group="function", instance=1, section="nope")
+@pytest.mark.parametrize("section", ["nope", "sub:5c01", "sub:xyz"])
+async def test_function_of_an_unknown_section(ws: Any, section: str) -> None:
+    response = await ws("get_details", node=10, group="function", instance=1, section=section)
     assert response["error"]["code"] == "not_found"
+
+
+async def test_function_links_and_sub_page(ws: Any, aioclient_mock: Any) -> None:
+    assert (await ws("set_credentials", node=10, level="experte", password="128"))["success"]
+    links = (await ws("get_function_links", node=10, instance=1))["result"]
+    assert links == [{"section": "sub:5c11", "label": "Zeitprogramm"}]
+    menus = _requests(aioclient_mock, "/devpagex.cgi")
+    assert (await ws("get_function_links", node=10, instance=1))["result"] == links
+    assert _requests(aioclient_mock, "/devpagex.cgi") == menus
+
+    details = (await ws("get_details", node=10, group="function", instance=1, section="sub:5c11"))[
+        "result"
+    ]
+    assert details["section_label"] == "Zeitprogramm"
+    assert details["points"] == []
+    schedule = details["schedule"]
+    assert [p["selected"] for p in schedule["programs"]] == [True, False]
+    assert schedule["days"][0] == {"point": "d2818", "label": "Mo", "active": True}
+    assert schedule["windows"][0]["end"] == {"point": "p286B", "value": "23:00"}
+
+
+async def test_function_links_need_a_password(ws: Any) -> None:
+    response = await ws("get_function_links", node=10, instance=1)
+    assert response["error"]["code"] == "login_required"
+
+
+async def test_time_program_can_be_published(hass: HomeAssistant, ws: Any) -> None:
+    def obj(point: str, description: str, writable: bool = False) -> dict[str, Any]:
+        return {
+            "node": 10,
+            "object_class": "function",
+            "instance": 1,
+            "point": point,
+            "description": description,
+            "writable": writable,
+        }
+
+    page = await _draft(
+        ws,
+        [
+            obj("d2818", "Mo", True),
+            obj("d2819", "Di"),
+            obj("p2848", "Beginn", True),
+            obj("p286B", "Ende"),
+        ],
+    )
+    result = (await ws("publish_page", page=page))["result"]
+    await hass.async_block_till_done()
+    assert result["warnings"] == []
+    registry = er.async_get(hass)
+    assert registry.async_get_entity_id("switch", DOMAIN, f"{result['id']}_n10_fn1_d2818")
+    assert registry.async_get_entity_id("binary_sensor", DOMAIN, f"{result['id']}_n10_fn1_d2819")
+    assert registry.async_get_entity_id("time", DOMAIN, f"{result['id']}_n10_fn1_p2848")
+    assert registry.async_get_entity_id("sensor", DOMAIN, f"{result['id']}_n10_fn1_p286B")
 
 
 async def test_function_values_can_be_published(hass: HomeAssistant, ws: Any) -> None:
@@ -723,6 +802,55 @@ async def test_failed_upload_keeps_the_draft_and_creates_nothing(
     assert set(entry.subentries) == subentries
     pages = (await ws("list_pages"))["result"]
     assert next(p for p in pages if p["id"] == page)["draft"] is not None
+
+
+async def test_status_of_an_earlier_transfer_does_not_fail_the_upload(
+    hass: HomeAssistant, ws: Any, fake_cmi: FakeCmi
+) -> None:
+    fake_cmi.transfer_status = "-30#Caution Function data and device hardware not fully compatible!"
+    page = await _draft(ws, [INPUT_VALUE])
+    response = await ws("publish_page", page=page)
+    assert response["success"], response
+    await hass.async_block_till_done()
+
+
+async def test_new_page_that_cannot_be_read_back_is_removed(
+    ws: Any, fake_cmi: FakeCmi, entry: MockConfigEntry
+) -> None:
+    page = await _draft(ws, [INPUT_VALUE])
+    subentries = set(entry.subentries)
+    fake_cmi.page_get_fails = True
+    response = await ws("publish_page", page=page)
+    assert response["error"]["code"] == "cannot_connect"
+    assert f"{MAX_PAGE_ID}.CGI" not in fake_cmi.files
+    assert set(entry.subentries) == subentries
+    pages = (await ws("list_pages"))["result"]
+    assert next(p for p in pages if p["id"] == page)["draft"] is not None
+
+
+async def test_existing_page_is_put_back_if_the_new_one_cannot_be_read(
+    hass: HomeAssistant, ws: Any, fake_cmi: FakeCmi
+) -> None:
+    page = await _draft(ws, [INPUT_VALUE])
+    result = (await ws("publish_page", page=page))["result"]
+    await hass.async_block_till_done()
+    name = f"{result['page_id']}.CGI"
+    before = fake_cmi.files[name]
+
+    await _draft(ws, [OUTPUT_MODE], page=result["id"])
+    original = fake_cmi._page
+
+    async def fail_once_changed(method: str, url: Any, data: Any) -> Any:
+        if fake_cmi.files[name] != before:
+            raise aiohttp.ClientError("reading the page failed")
+        return await original(method, url, data)
+
+    for mock in fake_cmi.mock._mocks:
+        if mock.side_effect == original:
+            mock.side_effect = fail_once_changed
+    response = await ws("publish_page", page=result["id"])
+    assert response["error"]["code"] == "cannot_connect"
+    assert fake_cmi.files[name] == before
 
 
 async def test_value_the_cmi_cannot_deliver_is_reported(

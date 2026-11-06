@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import gzip
 import importlib
+import json
 import pathlib
 import sys
 import types
+from collections import Counter
 
 import pytest
 
@@ -156,7 +159,9 @@ def test_function_addresses(point: str, read: str, write: str | None) -> None:
     assert obj.key == f"n4_fn6_{point}"
 
 
-@pytest.mark.parametrize("point", ["value", "o0", "i0", "i86", "o300", "p2800", "p2B00", "p28"])
+@pytest.mark.parametrize(
+    "point", ["value", "o0", "i0", "i86", "o300", "p2800", "p2B00", "p28", "d2800"]
+)
 def test_function_rejects_invalid_points(point: str) -> None:
     with pytest.raises(ValueError, match="unknown"):
         addressing.function_data_point(point)
@@ -173,6 +178,146 @@ def test_writing_a_function_output_is_refused() -> None:
                 "writable": True,
             }
         )
+
+
+def test_coverage_of_all_function_types() -> None:
+    """Keep the numbers on real pages of every function type, so that nothing drops out unseen."""
+    with gzip.open(pathlib.Path(__file__).parent / "fixtures" / "function_pages.json.gz") as file:
+        pages = json.load(file)
+    parsed = Counter()
+    exportable = Counter()
+    schedules = []
+    for code, html in pages.items():
+        page_type = code[4:]
+        section = {"5c03": "inputs", "5c05": "parameters", "5c07": "outputs"}.get(page_type)
+        if section is None and page_type.startswith("5c1"):
+            section = f"sub:{page_type}"
+        if section is None:
+            continue
+        schedule = menu.parse_schedule_page(html)
+        if schedule:
+            schedules.append(schedule)
+            continue
+        key = "sub" if section.startswith("sub:") else section
+        values = menu.parse_function_page(html, section)
+        parsed[key] += len(values)
+        exportable[key] += sum(1 for value in values if value.point)
+        for value in values:
+            if value.point:
+                addressing.function_data_point(value.point)
+    assert parsed == {"inputs": 350, "parameters": 280, "outputs": 386, "sub": 170}
+    assert exportable == {"inputs": 350, "parameters": 228, "outputs": 386, "sub": 162}
+    assert len(schedules) == 7
+    assert {len(s.programs) for s in schedules} == {7}
+    assert {len(s.days) for s in schedules} == {7}
+    assert {len(s.windows) for s in schedules} == {5}
+
+
+def test_links_of_all_function_types_are_sections() -> None:
+    with gzip.open(pathlib.Path(__file__).parent / "fixtures" / "function_pages.json.gz") as file:
+        pages = json.load(file)
+    links = [
+        link
+        for code, html in pages.items()
+        if code.endswith("5c05")
+        for link in menu.parse_function_links(html)
+    ]
+    assert links
+    assert all(addressing.function_section_page(section) for section, _ in links)
+    assert ("sub:5c11", "Zeitprogramm") in links
+
+
+SCHEDULE = (
+    '<div id="ZEITF">\n<div class="ZEITP"><div class="SEL" fadresse="0a025c11">1</div>'
+    '<div class="" fadresse="0a025c12">2</div></div>\n<div class="WEEKDAY">'
+    '<div class="AKT" badresse="0a00024818b000">Mo</div><div  badresse="0a00024819b000">Di</div>'
+    '</div>\n<div class="ZEITF"><div class="VALUE_C TIME" adresse="10248480a87">05:30</div>'
+    '<span>-</span><div class="VALUE_C TIME" adresse="102486b0a87">23:00</div></div></div>'
+)
+
+
+def test_parse_schedule_page() -> None:
+    schedule = menu.parse_schedule_page(SCHEDULE)
+    assert schedule.programs == (
+        menu.ScheduleProgram("sub:5c11", "1", True),
+        menu.ScheduleProgram("sub:5c12", "2", False),
+    )
+    assert schedule.days == (
+        menu.ScheduleDay("d2818", "Mo", True),
+        menu.ScheduleDay("d2819", "Di", False),
+    )
+    assert schedule.windows == (
+        (menu.ScheduleTime("p2848", "05:30"), menu.ScheduleTime("p286B", "23:00")),
+    )
+    assert menu.parse_schedule_page(FUNCTION_PARAMETERS) is None
+
+
+def _day(writable: bool) -> object:
+    return addressing.PageObject(10, "function", 3, "d2817", "HK P1 So", writable)
+
+
+def _rendered(source: bytes, value: str) -> str:
+    return "\r\n".join(
+        value if line.startswith("c o c") else line[2:]
+        for line in source.decode().split("\r\n")
+        if line != "."
+    )
+
+
+def test_day_of_a_time_program_is_a_button() -> None:
+    assert _day(False).read_address == "20228170A87"
+    assert _day(True).write_address == "0A00024817B100"
+    assert _day(False).write_address is None
+
+
+def test_generated_day_is_parsed_as_a_switch() -> None:
+    entry = parser.parse_page(_rendered(page_builder.build_page([_day(True)]), "visible1"))[0]
+    assert (entry.short_name, entry.description, entry.value) == (
+        "n10_fn3_d2817",
+        "HK P1 So",
+        True,
+    )
+    assert entry.address == "0A00024817B100"
+    assert parser.CmiEntry(entry).platform == "switch"
+
+
+def test_read_only_day_becomes_a_binary_sensor() -> None:
+    entry = parser.parse_page(_rendered(page_builder.build_page([_day(False)]), "visible0"))[0]
+    assert entry.value is False
+    assert parser.CmiEntry(entry).platform == "binary_sensor"
+
+
+def test_input_without_a_link_follows_the_row_before() -> None:
+    html = (
+        '<div class="VALUE"><div class="VALUE_LINK L0" fadresse="0a015c21">A</div>'
+        '<div class="VALUE_B">1</div></div><div class="VALUE"><div class="VALUE_LINK L2">B</div>'
+        '<div class="VALUE_B">2</div></div><div class="VALUE"><div class="VALUE_LINK L0" '
+        'fadresse="0a015c2d">C</div><div class="VALUE_B">3</div></div>'
+    )
+    assert [v.point for v in menu.parse_function_page(html, "inputs")] == ["i2", "i3", "i14"]
+
+
+def test_parameter_without_a_label_continues_the_row_before() -> None:
+    html = (
+        '<div class="VALUE"><div class="VALUE_B">Betrieb</div><div class="VALUE_C" '
+        'adresse="10b483b0a87">Zeit/Auto</div></div><div class="VALUE"><div class="VALUE_B"></div>'
+        '<div class="VALUE_NC">Normal(1)</div></div>'
+    )
+    assert [(v.label, v.value) for v in menu.parse_function_page(html, "parameters")] == [
+        ("Betrieb", "Zeit/Auto"),
+        ("Betrieb", "Normal(1)"),
+    ]
+    sole = (
+        '<div class="VALUE"><div class="VALUE_C_FULL" adresse="10948100a87">unbenutzt</div></div>'
+    )
+    assert menu.parse_function_page(sole, "sub:5c11", fallback_label="Quelle")[0].label == "Quelle"
+
+
+def test_section_of_a_function() -> None:
+    assert addressing.function_section_page("outputs") == 0x5C07
+    assert addressing.function_section_page("sub:5c11") == 0x5C11
+    for bad in ("nope", "sub:5c01", "sub:5c20", "sub:xyz"):
+        assert addressing.function_section_page(bad) is None
 
 
 def test_list_row_keeps_its_target() -> None:
@@ -424,6 +569,13 @@ def test_empty_description_falls_back_to_the_key() -> None:
 
 def test_designer_page_has_no_marker() -> None:
     assert not page_builder.has_managed_marker('<div id="pos0">hk1_tvl Vorlauf: 17.8 °C</div>')
+
+
+def test_time_value_is_found_before_a_line_break() -> None:
+    entry = parser.parse_page('<div id="p" class="changex2" adresse="1">a b: \r\n05:30\r\n</div>')[
+        0
+    ]
+    assert (entry.description, entry.value) == ("b", 330)
 
 
 def test_changer_current_value() -> None:

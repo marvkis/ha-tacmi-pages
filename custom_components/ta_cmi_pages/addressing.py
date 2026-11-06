@@ -38,6 +38,8 @@ class DataPoint:
     # column of the list page or the row on the counters page
     list_value: int | None = None
     counter_row: int | None = None
+    # an on/off value that a page shows and changes as a button, like the days of a time program
+    button: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -177,7 +179,11 @@ OBJECT_CLASSES: dict[str, ObjectClass] = {
 # The sections of a function: which values exist depends on its type, so they are read from these
 # menu pages. Inputs and parameters are only shown with a user level.
 FUNCTION_SECTION_PAGES = {"inputs": 0x5C03, "parameters": 0x5C05, "outputs": 0x5C07}
+# further pages that the parameter page links to, named "sub:<page type>" as sections
+FUNCTION_SUB_PAGES = range(0x5C10, 0x5C20)
+FUNCTION_SUB_PREFIX = "sub:"
 FUNCTION_TYPE_INDEX = 0x2800
+FUNCTION_GENERAL_PAGE = 0x5C01
 FUNCTION_UNNAMED = "-----"
 
 _FUNCTION_OUTPUT_READ = 0x2D01
@@ -186,7 +192,18 @@ _FUNCTION_INPUT_READ = 0x2B05
 _FUNCTION_INPUT_WRITE = 0x4B04
 _FUNCTION_INPUT_PAGE = 0x5C20
 _FUNCTION_PARAMETERS = range(0x2810, 0x2B00)
-_FUNCTION_POINT_RE = re.compile(r"([io])([1-9][0-9]{0,2})|p([0-9A-F]{4})")
+_FUNCTION_POINT_RE = re.compile(r"([io])([1-9][0-9]{0,2})|([pd])([0-9A-F]{4})")
+
+
+def function_section_page(section: str) -> int | None:
+    """Return the menu page type of a section of a function, None if there is no such section."""
+    if section.startswith(FUNCTION_SUB_PREFIX):
+        try:
+            page_type = int(section.removeprefix(FUNCTION_SUB_PREFIX), 16)
+        except ValueError:
+            return None
+        return page_type if page_type in FUNCTION_SUB_PAGES else None
+    return FUNCTION_SECTION_PAGES.get(section)
 
 
 def function_output_point(link_index: int) -> str | None:
@@ -207,6 +224,12 @@ def function_parameter_point(write_index: int) -> str | None:
     return f"p{read_index:04X}" if read_index in _FUNCTION_PARAMETERS else None
 
 
+def function_day_point(write_index: int) -> str | None:
+    """Return the data point of a day of a time program by the index the menu changes it with."""
+    read_index = write_index - 0x2000
+    return f"d{read_index:04X}" if read_index in _FUNCTION_PARAMETERS else None
+
+
 def function_data_point(point: str) -> DataPoint:
     """Return a value of a function; raises ValueError if the name is not valid.
 
@@ -216,12 +239,14 @@ def function_data_point(point: str) -> DataPoint:
     match = _FUNCTION_POINT_RE.fullmatch(point)
     if match is None:
         raise ValueError(f"unknown value of a function: {point}")
-    kind, number, parameter = match.groups()
-    if parameter:
-        read_index = int(parameter, 16)
+    kind, number, address_kind, address = match.groups()
+    if address:
+        read_index = int(address, 16)
         if read_index not in _FUNCTION_PARAMETERS:
             raise ValueError(f"unknown parameter of a function: {point}")
-        return DataPoint(point, read_index, write_index=read_index + 0x2000)
+        return DataPoint(
+            point, read_index, write_index=read_index + 0x2000, button=address_kind == "d"
+        )
     position = int(number) - 1
     if kind == "o" and position < 0x100:
         return DataPoint(point, _FUNCTION_OUTPUT_READ + 2 * position)
@@ -244,9 +269,9 @@ def menu_code(node: int, menu: int) -> str:
     return page_code(node, menu, _PAGE_TYPE_MENU)
 
 
-def page_address(node: int, instance: int, index: int) -> str:
-    """Return the API page address of a field of the 1-based instance, with unit."""
-    return f"1{instance - 1:02X}{index:04X}{node:02X}{DEVICE_TYPE_CODE}"
+def page_address(node: int, instance: int, index: int, *, output_format: int = 1) -> str:
+    """Return the API page address of a field of the 1-based instance, by default with unit."""
+    return f"{output_format:X}{instance - 1:02X}{index:04X}{node:02X}{DEVICE_TYPE_CODE}"
 
 
 @dataclass(frozen=True, slots=True)
@@ -282,14 +307,21 @@ class PageObject:
     @property
     def read_address(self) -> str:
         """Return the address the page reads the value from."""
-        return page_address(self.node, self.instance, self.data_point.read_index)
+        point = self.data_point
+        # format 2 renders "visible0" or "visible1", which a button takes as its CSS class
+        output_format = 2 if point.button else 1
+        return page_address(self.node, self.instance, point.read_index, output_format=output_format)
 
     @property
     def write_address(self) -> str | None:
         """Return the address for changes, or None if the object stays read-only."""
-        write_index = self.data_point.write_index
+        point = self.data_point
+        write_index = point.write_index
         if not self.writable or write_index is None:
             return None
+        if point.button:
+            # the internal address that change.cgi takes, as the TA-Designer writes it for a button
+            return f"{self.node:02X}00{self.instance - 1:02X}{write_index:04X}B100"
         return page_address(self.node, self.instance, write_index)
 
     def as_dict(self) -> dict[str, Any]:

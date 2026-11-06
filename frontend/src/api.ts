@@ -57,7 +57,25 @@ export interface SettingRow {
   value: string;
 }
 
+export interface ScheduleTime {
+  point: string;
+  value: string;
+}
+
+export interface Schedule {
+  programs: { section: string; label: string; selected: boolean }[];
+  days: { point: string; label: string; active: boolean }[];
+  windows: { begin: ScheduleTime; end: ScheduleTime }[];
+}
+
+export interface FunctionLink {
+  section: string;
+  label: string;
+}
+
 export interface Details {
+  section_label?: string | null;
+  schedule?: Schedule | null;
   instance: number;
   name: string;
   pair: boolean;
@@ -152,6 +170,18 @@ export const getDetails = (
     instance,
     ...(section ? { section } : {}),
     refresh,
+  });
+
+export const getFunctionLinks = (
+  hass: Hass,
+  entry_id: string,
+  node: number,
+  instance: number,
+) =>
+  call<FunctionLink[]>(hass, "get_function_links", {
+    entry_id,
+    node,
+    instance,
   });
 
 export const getFunctionType = (

@@ -13,10 +13,15 @@ from dataclasses import dataclass, field
 from html.parser import HTMLParser
 
 from .addressing import (
+    FUNCTION_SUB_PREFIX,
+    function_day_point,
     function_input_point,
     function_output_point,
     function_parameter_point,
+    function_section_page,
 )
+
+FUNCTION_INPUT_PAGE = 0x5C20
 
 _ROW_NAME_RE = re.compile(r"(\d+):\s*(.*)", re.DOTALL)
 _LOGIN_MARKER = 'uadresse="'
@@ -403,10 +408,6 @@ def _function_row(section: str, row: _ValueRow) -> FunctionValue | None:
         index = _item_index(row.items[0])
         point = function_output_point(index) if index is not None else None
         return FunctionValue(point, row.items[0].value, row.items[1].value)
-    if section == "inputs" and len(row.items) >= 2:
-        target = row.items[0].target
-        point = function_input_point(int(target[4:], 16)) if target else None
-        return FunctionValue(point, row.items[0].value, row.items[1].value)
     if section != "parameters" or not row.items:
         return None
     cell = row.items[-1]
@@ -416,13 +417,189 @@ def _function_row(section: str, row: _ValueRow) -> FunctionValue | None:
     return FunctionValue(point, label, cell.value, row.section)
 
 
-def parse_function_page(html: str, section: str) -> list[FunctionValue]:
-    """Parse the page of a section of a function; a row in an unknown form is left out."""
+def _function_input_rows(rows: list[_ValueRow]) -> list[FunctionValue]:
+    """Parse the rows of the inputs, which are numbered by the pages they link to.
+
+    The order is not always the numbering. A row without a link follows the one before it,
+    confirmed against the values of all such rows.
+    """
+    values: list[FunctionValue] = []
+    number = -1
+    for row in rows:
+        if len(row.items) < 2:
+            continue
+        target = row.items[0].target
+        number = int(target[4:], 16) - FUNCTION_INPUT_PAGE if target else number + 1
+        point = function_input_point(FUNCTION_INPUT_PAGE + number)
+        values.append(FunctionValue(point, row.items[0].value, row.items[1].value))
+    return values
+
+
+def parse_function_page(
+    html: str, section: str, *, fallback_label: str = ""
+) -> list[FunctionValue]:
+    """Parse the page of a section of a function; a row in an unknown form is left out.
+
+    A row without a label continues the row before it, or has ``fallback_label`` at the start.
+    """
     parser = _ValueRowParser()
     parser.feed(html)
     parser.close()
-    values = [_function_row(section, row) for row in parser.rows]
-    return [value for value in values if value is not None and value.label]
+    if section == "inputs":
+        return [value for value in _function_input_rows(parser.rows) if value.label]
+    kind = "parameters" if section.startswith(FUNCTION_SUB_PREFIX) else section
+    values: list[FunctionValue] = []
+    previous_label = fallback_label
+    for row in parser.rows:
+        value = _function_row(kind, row)
+        if value is None:
+            continue
+        label = value.label or previous_label
+        if label:
+            values.append(FunctionValue(value.point, label, value.value, value.section))
+            previous_label = label
+    return values
+
+
+class _LinkParser(_ClassTreeParser):
+    def __init__(self) -> None:
+        super().__init__()
+        self.links: list[tuple[str, str]] = []
+        self._target: str | None = None
+        self._text: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        super().handle_starttag(tag, attrs)
+        if tag == "div" and "LINK" in self.stack[-1]:
+            self._target = (dict(attrs).get("fadresse") or "").lower()
+            self._text = []
+
+    def handle_data(self, data: str) -> None:
+        if self._target is not None:
+            self._text.append(data)
+
+    def handle_endtag(self, tag: str) -> None:
+        super().handle_endtag(tag)
+        if self._target is not None:
+            self.links.append((self._target, _clean("".join(self._text))))
+            self._target = None
+
+
+def parse_function_links(html: str) -> list[tuple[str, str]]:
+    """Return section and label of the further pages that a parameter page links to."""
+    parser = _LinkParser()
+    parser.feed(html)
+    parser.close()
+    links = []
+    for target, label in parser.links:
+        section = f"{FUNCTION_SUB_PREFIX}{target[4:]}"
+        if function_section_page(section) is not None and label:
+            links.append((section, label))
+    return links
+
+
+@dataclass(frozen=True, slots=True)
+class ScheduleProgram:
+    """A program of a time program page, reached as a section of its own."""
+
+    section: str
+    label: str
+    selected: bool
+
+
+@dataclass(frozen=True, slots=True)
+class ScheduleDay:
+    """A day of the week of a program."""
+
+    point: str
+    label: str
+    active: bool
+
+
+@dataclass(frozen=True, slots=True)
+class ScheduleTime:
+    """The begin or end of a time window."""
+
+    point: str
+    value: str
+
+
+@dataclass(frozen=True, slots=True)
+class Schedule:
+    """A page with a program of a time program."""
+
+    programs: tuple[ScheduleProgram, ...]
+    days: tuple[ScheduleDay, ...]
+    windows: tuple[tuple[ScheduleTime, ScheduleTime], ...]
+
+
+class _ScheduleParser(_ClassTreeParser):
+    def __init__(self) -> None:
+        super().__init__()
+        self.programs: list[ScheduleProgram] = []
+        self.days: list[ScheduleDay] = []
+        self.times: list[list[ScheduleTime]] = []
+        self._cell: dict[str, str | bool | None] | None = None
+        self._text: list[str] = []
+        self._cell_depth = 0
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        parent = self.stack[-1] if self.stack else []
+        super().handle_starttag(tag, attrs)
+        if tag != "div":
+            return
+        classes = self.stack[-1]
+        values = dict(attrs)
+        if "ZEITF" in classes:
+            self.times.append([])
+        elif "ZEITP" in parent:
+            self._open_cell("program", values.get("fadresse"), "SEL" in classes)
+        elif "WEEKDAY" in parent:
+            self._open_cell("day", values.get("badresse"), "AKT" in classes)
+        elif "ZEITF" in parent:
+            self._open_cell("time", values.get("adresse"), False)
+
+    def _open_cell(self, kind: str, address: str | None, flag: bool) -> None:
+        self._cell = {"kind": kind, "address": (address or "").lower(), "flag": flag}
+        self._text = []
+        self._cell_depth = len(self.stack)
+
+    def handle_data(self, data: str) -> None:
+        if self._cell is not None:
+            self._text.append(data)
+
+    def handle_endtag(self, tag: str) -> None:
+        if self._cell is not None and len(self.stack) == self._cell_depth:
+            self._close_cell()
+        super().handle_endtag(tag)
+
+    def _close_cell(self) -> None:
+        cell, self._cell = self._cell, None
+        assert cell is not None
+        text = _clean("".join(self._text))
+        address = str(cell["address"])
+        if cell["kind"] == "program" and len(address) == 8:
+            section = f"{FUNCTION_SUB_PREFIX}{address[4:]}"
+            self.programs.append(ScheduleProgram(section, text, bool(cell["flag"])))
+        elif cell["kind"] == "day" and len(address) == 14:
+            point = function_day_point(int(address[6:10], 16))
+            if point:
+                self.days.append(ScheduleDay(point, text, bool(cell["flag"])))
+        elif cell["kind"] == "time" and len(address) == 11 and self.times:
+            point = function_parameter_point(int(address[3:7], 16))
+            if point:
+                self.times[-1].append(ScheduleTime(point, text))
+
+
+def parse_schedule_page(html: str) -> Schedule | None:
+    """Parse a page of a time program, None if it is another kind of page."""
+    parser = _ScheduleParser()
+    parser.feed(html)
+    parser.close()
+    if not parser.programs:
+        return None
+    windows = tuple((times[0], times[1]) for times in parser.times if len(times) == 2)
+    return Schedule(tuple(parser.programs), tuple(parser.days), windows)
 
 
 def parse_sd_listing(html: str, directory: str) -> list[str]:

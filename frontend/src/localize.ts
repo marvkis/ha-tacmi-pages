@@ -87,6 +87,17 @@ const en = {
   "section.parameters": "Parameters",
   "section.outputs": "Outputs",
   "details.empty": "No values here.",
+  "details.complete": "Add what is missing",
+  "details.partly": "Partly",
+  "schedule.days": "Days",
+  "schedule.window": "Window {number}",
+  "schedule.begin": "Begin",
+  "schedule.end": "End",
+  "schedule.program": "Program {number}",
+  "schedule.program_all": "Whole program",
+  "schedule.hint":
+    "These are 17 values. A time program rarely changes, so a long poll interval is enough for this page.",
+  "point.function_day": "Day {number}",
   "point.function_input": "Input {number}",
   "point.function_output": "Output {number}",
   "point.function_parameter": "Parameter {number}",
@@ -208,6 +219,17 @@ const de: Record<TextKey, string> = {
   "section.parameters": "Parameter",
   "section.outputs": "Ausgänge",
   "details.empty": "Hier gibt es keine Werte.",
+  "details.complete": "Fehlendes ergänzen",
+  "details.partly": "Teilweise",
+  "schedule.days": "Tage",
+  "schedule.window": "Fenster {number}",
+  "schedule.begin": "Beginn",
+  "schedule.end": "Ende",
+  "schedule.program": "Programm {number}",
+  "schedule.program_all": "Ganzes Programm",
+  "schedule.hint":
+    "Das sind 17 Werte. Ein Zeitprogramm ändert sich selten, für diese Page reicht ein langes Abfrageintervall.",
+  "point.function_day": "Tag {number}",
   "point.function_input": "Eingang {number}",
   "point.function_output": "Ausgang {number}",
   "point.function_parameter": "Parameter {number}",
@@ -265,12 +287,13 @@ export function pointLabel(
   objectClass: string,
   point: string,
 ): string {
-  const functionPoint = /^([iop])(.+)$/.exec(point);
+  const functionPoint = /^([iopd])(.+)$/.exec(point);
   if (objectClass === "function" && functionPoint) {
     const kinds: Record<string, TextKey> = {
       i: "point.function_input",
       o: "point.function_output",
       p: "point.function_parameter",
+      d: "point.function_day",
     };
     return t(kinds[functionPoint[1]], { number: functionPoint[2] });
   }

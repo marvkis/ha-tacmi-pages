@@ -1,4 +1,11 @@
-import { LitElement, css, html, nothing, svg } from "lit";
+import {
+  LitElement,
+  css,
+  html,
+  nothing,
+  svg,
+  type TemplateResult,
+} from "lit";
 import { property, state } from "lit/decorators.js";
 
 import {
@@ -14,6 +21,7 @@ import {
   type Page,
   type PageObject,
   type Point,
+  type Schedule,
 } from "./api";
 import { errorText, pointLabel, translator, type TextKey } from "./localize";
 import type { PageStore } from "./page-store";
@@ -29,6 +37,17 @@ const REMOVE_ICON = svg`<svg viewBox="0 0 24 24" width="20" height="20" aria-hid
 
 // the value an object stands for: naming it in the description would only repeat the object
 const MAIN_POINT = "value";
+
+/** A line of the values: most stand for one data point, a line of a schedule for several. */
+interface Row {
+  id: string;
+  label: string;
+  value: TemplateResult | string | null;
+  emptyHint?: string;
+  objects: PageObject[];
+  changeable: boolean;
+  hint?: string;
+}
 
 /** Summary and current values of an object, and its links to API pages. */
 export class ObjectDetails extends LitElement {
@@ -110,22 +129,80 @@ export class ObjectDetails extends LitElement {
     return point.label ?? pointLabel(this._t, this.group, point.point ?? "");
   }
 
-  private _description(point: Point): string {
-    const name = this._details?.name ?? "";
-    return point.point === MAIN_POINT
-      ? name
-      : `${name} ${this._pointLabel(point)}`.trim();
-  }
-
-  private _object(point: Point): PageObject {
+  private _newObject(point: string, description: string): PageObject {
     return {
       node: this.node,
       object_class: this.group,
       instance: this.instance,
-      point: point.point ?? "",
-      description: this._description(point),
+      point,
+      description,
       writable: false,
     };
+  }
+
+  private _pointRow(point: Point): Row {
+    const label = this._pointLabel(point);
+    const name = this._details?.name ?? "";
+    const description =
+      point.point === MAIN_POINT ? name : `${name} ${label}`.trim();
+    return {
+      id: point.point ?? label,
+      label,
+      value: point.value,
+      emptyHint: this._t("details.no_value"),
+      objects: point.point
+        ? [this._newObject(point.point, description)]
+        : [],
+      changeable: point.changeable,
+    };
+  }
+
+  private _scheduleRows(schedule: Schedule): Row[] {
+    const t = this._t;
+    const program = schedule.programs.find((other) => other.selected)?.label ?? "";
+    const prefix = `${this._details?.name ?? ""} P${program}`.trim();
+    const days: Row = {
+      id: "days",
+      label: t("schedule.days"),
+      value: html`<span class="days">
+        ${schedule.days.map(
+          (day) =>
+            html`<span class="day ${day.active ? "active" : ""}">${day.label}</span>`,
+        )}
+      </span>`,
+      objects: schedule.days.map((day) =>
+        this._newObject(day.point, `${prefix} ${day.label}`),
+      ),
+      changeable: true,
+    };
+    const windows = schedule.windows.map((window, position): Row => {
+      const number = position + 1;
+      return {
+        id: `window${number}`,
+        label: t("schedule.window", { number }),
+        value: `${window.begin.value} – ${window.end.value}`,
+        objects: [
+          this._newObject(
+            window.begin.point,
+            `${prefix} F${number} ${t("schedule.begin")}`,
+          ),
+          this._newObject(
+            window.end.point,
+            `${prefix} F${number} ${t("schedule.end")}`,
+          ),
+        ],
+        changeable: true,
+      };
+    });
+    const all: Row = {
+      id: "all",
+      label: t("schedule.program_all"),
+      value: null,
+      objects: [...days.objects, ...windows.flatMap((row) => row.objects)],
+      changeable: true,
+      hint: t("schedule.hint"),
+    };
+    return [all, days, ...windows];
   }
 
   private async _edit(
@@ -142,38 +219,42 @@ export class ObjectDetails extends LitElement {
     }
   }
 
-  private _addToPage(page: Page, point: Point): void {
-    const wanted = this._object(point);
+  /** Add what is not on the page yet; what is there keeps its name and setting. */
+  private _addToPage(page: Page, row: Row): void {
     this._closeExport();
     void this._edit(page, (objects) => [
-      ...objects.filter((obj) => !sameObject(obj, wanted)),
-      wanted,
+      ...objects,
+      ...row.objects.filter(
+        (wanted) => !objects.some((obj) => sameObject(obj, wanted)),
+      ),
     ]);
   }
 
-  private _removeFromPage(page: Page, point: Point): void {
-    const wanted = this._object(point);
+  private _removeFromPage(page: Page, row: Row): void {
     void this._edit(page, (objects) =>
-      objects.filter((obj) => !sameObject(obj, wanted)),
-    );
-  }
-
-  private _toggleWritable(page: Page, point: Point, writable: boolean): void {
-    const wanted = this._object(point);
-    void this._edit(page, (objects) =>
-      objects.map((obj) =>
-        sameObject(obj, wanted) ? { ...obj, writable } : obj,
+      objects.filter(
+        (obj) => !row.objects.some((wanted) => sameObject(obj, wanted)),
       ),
     );
   }
 
-  private async _createPage(point: Point): Promise<void> {
+  private _toggleWritable(page: Page, row: Row, writable: boolean): void {
+    void this._edit(page, (objects) =>
+      objects.map((obj) =>
+        row.objects.some((wanted) => sameObject(obj, wanted))
+          ? { ...obj, writable }
+          : obj,
+      ),
+    );
+  }
+
+  private async _createPage(row: Row): Promise<void> {
     this._error = "";
     try {
       await this.store.create(this.entryId, {
         title: this._newPageName,
         scan_interval: DEFAULT_SCAN_INTERVAL,
-        objects: [this._object(point)],
+        objects: row.objects,
       });
       this._closeExport();
     } catch (err) {
@@ -187,40 +268,56 @@ export class ObjectDetails extends LitElement {
     this._newPageName = "";
   }
 
-  private _renderLink(page: Page, point: Point, linked: PageObject) {
+  private _renderLink(page: Page, row: Row, linked: PageObject[]) {
     const t = this._t;
     const title = workingCopy(page).title;
+    const partly = linked.length < row.objects.length;
     return html`<li class="link">
-      <span class="page-title">${title}</span>
-      ${point.changeable
+      <span class="page-title">
+        ${title}
+        ${partly
+          ? html`<span class="chip">${t("details.partly")}</span>`
+          : nothing}
+      </span>
+      ${row.changeable
         ? html`<label class="check small" title=${t("details.writable_hint")}>
             <input
               type="checkbox"
-              .checked=${linked.writable}
+              .checked=${linked.every((obj) => obj.writable)}
               @change=${(event: Event) =>
                 this._toggleWritable(
                   page,
-                  point,
+                  row,
                   (event.target as HTMLInputElement).checked,
                 )}
             />
             ${t("details.writable")}
           </label>`
         : nothing}
+      ${partly
+        ? html`<button
+            class="icon"
+            title=${t("details.complete")}
+            aria-label=${t("details.complete")}
+            @click=${() => this._addToPage(page, row)}
+          >
+            ${EXPORT_ICON}
+          </button>`
+        : nothing}
       <button
         class="icon danger"
         title=${t("details.remove", { page: title })}
         aria-label=${t("details.remove", { page: title })}
-        @click=${() => this._removeFromPage(page, point)}
+        @click=${() => this._removeFromPage(page, row)}
       >
         ${REMOVE_ICON}
       </button>
     </li>`;
   }
 
-  private _renderExportButton(point: Point, available: Page[]) {
+  private _renderExportButton(row: Row, available: Page[]) {
     const t = this._t;
-    const open = this._exporting === point.point;
+    const open = this._exporting === row.id;
     return html`<button
       class="icon"
       title=${t("details.export")}
@@ -229,7 +326,7 @@ export class ObjectDetails extends LitElement {
       @click=${() => {
         this._closeExport();
         if (!open) {
-          this._exporting = point.point;
+          this._exporting = row.id;
           this._creatingPage = !available.length;
         }
       }}
@@ -238,99 +335,123 @@ export class ObjectDetails extends LitElement {
     </button>`;
   }
 
-  private _renderExportForm(point: Point, available: Page[]) {
+  private _renderExportForm(row: Row, available: Page[]) {
     const t = this._t;
     const cancel = html`<button type="button" @click=${this._closeExport}>
       ${t("common.cancel")}
     </button>`;
+    const hint = row.hint
+      ? html`<p class="muted small export-hint">${row.hint}</p>`
+      : nothing;
     if (this._creatingPage) {
-      return html`<form
-        class="row export-form"
-        @submit=${(event: Event) => {
-          event.preventDefault();
-          void this._createPage(point);
-        }}
-      >
-        <input
-          class="grow"
-          type="text"
-          aria-label=${t("details.new_page_name")}
-          placeholder=${t("details.new_page_name")}
-          .value=${this._newPageName}
-          @input=${(event: Event) => {
-            this._newPageName = (event.target as HTMLInputElement).value;
+      return html`${hint}<form
+          class="row export-form"
+          @submit=${(event: Event) => {
+            event.preventDefault();
+            void this._createPage(row);
           }}
-        />
-        <button class="primary" ?disabled=${!this._newPageName.trim()}>
-          ${t("details.create_page")}
-        </button>
-        ${cancel}
-      </form>`;
+        >
+          <input
+            class="grow"
+            type="text"
+            aria-label=${t("details.new_page_name")}
+            placeholder=${t("details.new_page_name")}
+            .value=${this._newPageName}
+            @input=${(event: Event) => {
+              this._newPageName = (event.target as HTMLInputElement).value;
+            }}
+          />
+          <button class="primary" ?disabled=${!this._newPageName.trim()}>
+            ${t("details.create_page")}
+          </button>
+          ${cancel}
+        </form>`;
     }
-    return html`<div class="row export-form">
-      <select
-        class="grow"
-        aria-label=${t("details.choose_page")}
-        @change=${(event: Event) => {
-          const choice = (event.target as HTMLSelectElement).value;
-          const page = available.find((other) => other.id === choice);
-          if (page) {
-            this._addToPage(page, point);
-          } else if (choice === NEW_PAGE) {
-            this._creatingPage = true;
-          }
-        }}
-      >
-        <option value="" selected disabled>${t("details.choose_page")}</option>
-        ${available.map(
-          (page) =>
-            html`<option value=${page.id}>${workingCopy(page).title}</option>`,
-        )}
-        <option value=${NEW_PAGE}>+ ${t("details.new_page")}</option>
-      </select>
-      ${cancel}
-    </div>`;
+    return html`${hint}
+      <div class="row export-form">
+        <select
+          class="grow"
+          aria-label=${t("details.choose_page")}
+          @change=${(event: Event) => {
+            const choice = (event.target as HTMLSelectElement).value;
+            const page = available.find((other) => other.id === choice);
+            if (page) {
+              this._addToPage(page, row);
+            } else if (choice === NEW_PAGE) {
+              this._creatingPage = true;
+            }
+          }}
+        >
+          <option value="" selected disabled>${t("details.choose_page")}</option>
+          ${available.map(
+            (page) =>
+              html`<option value=${page.id}>${workingCopy(page).title}</option>`,
+          )}
+          <option value=${NEW_PAGE}>+ ${t("details.new_page")}</option>
+        </select>
+        ${cancel}
+      </div>`;
   }
 
-  private _renderPoint(point: Point) {
-    const t = this._t;
-    const label = this._pointLabel(point);
-    if (point.point === null) {
+  private _renderRow(row: Row) {
+    if (!row.objects.length) {
       return html`<div class="point-head">
-        <span class="point-label">${label}</span>
-        <span class="point-value">${point.value ?? "–"}</span>
+        <span class="point-label">${row.label}</span>
+        <span class="point-value">${row.value ?? "–"}</span>
         <span class="icon-gap"></span>
       </div>`;
     }
-    const wanted = this._object(point);
     const links = this._managedPages.flatMap((page) => {
-      const linked = workingCopy(page).objects.find((obj) =>
-        sameObject(obj, wanted),
+      const linked = workingCopy(page).objects.filter((obj) =>
+        row.objects.some((wanted) => sameObject(obj, wanted)),
       );
-      return linked ? [{ page, linked }] : [];
+      return linked.length ? [{ page, linked }] : [];
     });
     const available = this._managedPages.filter(
       (page) => !links.some((link) => link.page.id === page.id),
     );
     return html`<div class="point">
       <div class="point-head">
-        <span class="point-label">${label}</span>
-        ${point.value !== null
-          ? html`<span class="point-value">${point.value}</span>`
-          : html`<span class="point-value muted" title=${t("details.no_value")}>–</span>`}
-        ${this._renderExportButton(point, available)}
+        <span class="point-label">${row.label}</span>
+        ${row.value !== null
+          ? html`<span class="point-value">${row.value}</span>`
+          : row.emptyHint
+            ? html`<span class="point-value muted" title=${row.emptyHint}>–</span>`
+            : nothing}
+        ${this._renderExportButton(row, available)}
       </div>
       ${links.length
         ? html`<ul>
             ${links.map(({ page, linked }) =>
-              this._renderLink(page, point, linked),
+              this._renderLink(page, row, linked),
             )}
           </ul>`
         : nothing}
-      ${this._exporting === point.point
-        ? this._renderExportForm(point, available)
+      ${this._exporting === row.id
+        ? this._renderExportForm(row, available)
         : nothing}
     </div>`;
+  }
+
+  private _renderSchedule(schedule: Schedule) {
+    return html`<div class="tabs" role="tablist">
+        ${schedule.programs.map(
+          (program) =>
+            html`<button
+              role="tab"
+              class=${program.selected ? "selected" : ""}
+              aria-selected=${program.selected ? "true" : "false"}
+              title=${this._t("schedule.program", { number: program.label })}
+              ?disabled=${this._loading}
+              @click=${() => {
+                this.section = program.section;
+              }}
+            >
+              ${program.label}
+            </button>`,
+        )}
+      </div>
+      ${this._scheduleRows(schedule).map((row) => this._renderRow(row))}`;
   }
 
   protected override render() {
@@ -373,11 +494,13 @@ export class ObjectDetails extends LitElement {
           </details>`
         : nothing}
       <h3>
-        ${this.section
+        ${details.section_label ??
+        (this.section
           ? t(`section.${this.section}` as TextKey)
-          : t("details.values")}
+          : t("details.values"))}
       </h3>
-      ${details.points.length
+      ${details.schedule ? this._renderSchedule(details.schedule) : nothing}
+      ${details.points.length || details.schedule
         ? nothing
         : html`<p class="muted small">${t("details.empty")}</p>`}
       ${details.points.map((point, position) => {
@@ -386,7 +509,7 @@ export class ObjectDetails extends LitElement {
         return html`${heading && heading !== previous
           ? html`<div class="point-section muted small">${heading}</div>`
           : nothing}
-        ${this._renderPoint(point)}`;
+        ${this._renderRow(this._pointRow(point))}`;
       })}
       ${this.pages.some((page) => page.managed && page.draft)
         ? html`<p class="muted small">${t("details.draft_hint")}</p>`
@@ -399,6 +522,44 @@ export class ObjectDetails extends LitElement {
     css`
       .point-section {
         margin-top: 8px;
+      }
+      .tabs {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+        margin-bottom: 8px;
+      }
+      .tabs button {
+        min-width: 36px;
+        min-height: 32px;
+        padding: 0 8px;
+      }
+      .tabs button.selected {
+        color: var(--text-primary-color, #fff);
+        background: var(--primary-color);
+        border-color: var(--primary-color);
+      }
+      .days {
+        display: inline-flex;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        gap: 2px;
+      }
+      .day {
+        font-size: 0.75rem;
+        padding: 1px 4px;
+        border-radius: 4px;
+        color: var(--secondary-text-color);
+        opacity: 0.6;
+      }
+      .day.active {
+        color: var(--text-primary-color, #fff);
+        background: var(--primary-color);
+        opacity: 1;
+      }
+      .export-hint {
+        padding-left: 16px;
+        margin: 4px 0;
       }
       .icon-gap {
         flex: none;

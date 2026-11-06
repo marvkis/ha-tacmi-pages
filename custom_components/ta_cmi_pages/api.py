@@ -154,12 +154,11 @@ class CmiClient:
             f'filename="{page_id}.CGI"\r\nContent-Type: application/octet-stream\r\n\r\n'
         ).encode()
         body += source + f"\r\n--{boundary}--\r\n".encode()
-        answer = await self._request(
+        # The answer is the status of the last transfer of any kind, e.g. a warning about function
+        # data loaded earlier, so it tells nothing about this upload: read the page back instead.
+        await self._request(
             "INCLUDE/get.cgi", upload=(body, f"multipart/form-data; boundary={boundary}")
         )
-        # '<percent>#<text>', negative on an error
-        if answer.lstrip().startswith("-"):
-            raise CmiConnectionError(f"Upload of page {page_id} failed: {answer.strip()}")
 
     async def async_delete_page(self, page_id: int) -> None:
         """Delete the source of an API page from the SD card."""

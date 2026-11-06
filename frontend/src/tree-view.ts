@@ -2,6 +2,7 @@ import { LitElement, css, html, nothing, type TemplateResult } from "lit";
 import { property, state } from "lit/decorators.js";
 
 import {
+  getFunctionLinks,
   getFunctionType,
   getGroups,
   getNodes,
@@ -9,6 +10,7 @@ import {
   type Cmi,
   type CmiObject,
   type DeviceNode,
+  type FunctionLink,
   type Group,
   type Hass,
 } from "./api";
@@ -27,7 +29,8 @@ export type Selection =
     };
 
 const FUNCTION_GROUP = "function";
-const FUNCTION_SECTIONS = ["inputs", "parameters", "outputs"];
+const PARAMETERS = "parameters";
+const FUNCTION_SECTIONS = ["inputs", PARAMETERS, "outputs"];
 
 /** One level of the tree that is read when it is opened. */
 interface Branch<T> {
@@ -45,6 +48,7 @@ export class TreeView extends LitElement {
   @state() private _nodes: Record<string, Branch<DeviceNode>> = {};
   @state() private _groups: Record<string, Branch<Group>> = {};
   @state() private _objects: Record<string, Branch<CmiObject>> = {};
+  @state() private _links: Record<string, Branch<FunctionLink>> = {};
 
   private get _t() {
     return translator(this.hass.language);
@@ -193,6 +197,7 @@ export class TreeView extends LitElement {
       );
     this._groups = without(this._groups);
     this._objects = without(this._objects);
+    this._links = without(this._links);
     this._open = new Set(
       [...this._open].filter(
         (key) => key !== prefix && !key.startsWith(`${prefix}/`),
@@ -287,36 +292,81 @@ export class TreeView extends LitElement {
       </button>
       ${open
         ? html`<ul>
-            ${FUNCTION_SECTIONS.map((section) => {
-              const selection = this.selection;
-              const selected =
-                selection?.kind === "object" &&
-                selection.entryId === entryId &&
-                selection.node === node &&
-                selection.group === FUNCTION_GROUP &&
-                selection.instance === object.instance &&
-                selection.section === section;
-              return html`<li>
-                <button
-                  class="item depth${depth + 1} ${selected ? "selected" : ""}"
-                  aria-current=${selected ? "true" : "false"}
-                  @click=${() =>
-                    this._select({
-                      kind: "object",
-                      entryId,
-                      node,
-                      group: FUNCTION_GROUP,
-                      instance: object.instance,
-                      section,
-                    })}
-                >
-                  ${this._caret(false, false)}
-                  <span class="name">
-                    ${this._t(`section.${section}` as TextKey)}
-                  </span>
-                </button>
-              </li>`;
-            })}
+            ${FUNCTION_SECTIONS.map((section) =>
+              this._renderSection(
+                entryId,
+                node,
+                object.instance,
+                section,
+                this._t(`section.${section}` as TextKey),
+                depth + 1,
+              ),
+            )}
+          </ul>`
+        : nothing}
+    </li>`;
+  }
+
+  private _renderSection(
+    entryId: string,
+    node: number,
+    instance: number,
+    section: string,
+    label: string,
+    depth: number,
+  ): TemplateResult {
+    const selection = this.selection;
+    const selected =
+      selection?.kind === "object" &&
+      selection.entryId === entryId &&
+      selection.node === node &&
+      selection.group === FUNCTION_GROUP &&
+      selection.instance === instance &&
+      selection.section === section;
+    const hasLinks = section === PARAMETERS;
+    const key = `${entryId}/${node}/${FUNCTION_GROUP}/${instance}/${section}`;
+    const open = hasLinks && this._open.has(key);
+    const links = this._links[key];
+    // without a password there is nothing to open, the details say why
+    const canOpen = hasLinks && !links?.error && links?.items?.length !== 0;
+    return html`<li>
+      <button
+        class="item depth${depth} ${selected ? "selected" : ""}"
+        aria-current=${selected ? "true" : "false"}
+        @click=${() => {
+          this._select({
+            kind: "object",
+            entryId,
+            node,
+            group: FUNCTION_GROUP,
+            instance,
+            section,
+          });
+          if (hasLinks && this._toggle(key) && !links?.items) {
+            void this._load(
+              () => getFunctionLinks(this.hass, entryId, node, instance),
+              (branch) => {
+                this._links = { ...this._links, [key]: branch };
+              },
+            );
+          }
+        }}
+      >
+        ${this._caret(open, canOpen)}
+        <span class="name">${label}</span>
+      </button>
+      ${open && links?.items?.length
+        ? html`<ul>
+            ${links.items.map((link) =>
+              this._renderSection(
+                entryId,
+                node,
+                instance,
+                link.section,
+                link.label,
+                depth + 1,
+              ),
+            )}
           </ul>`
         : nothing}
     </li>`;
@@ -478,6 +528,12 @@ export class TreeView extends LitElement {
       .depth4 {
         padding-left: 72px;
       }
+      .depth5 {
+        padding-left: 88px;
+      }
+      .depth6 {
+        padding-left: 104px;
+      }
       .caret {
         display: inline-block;
         width: 1em;
@@ -509,6 +565,12 @@ export class TreeView extends LitElement {
         }
         .depth4 {
           padding-left: 40px;
+        }
+        .depth5 {
+          padding-left: 48px;
+        }
+        .depth6 {
+          padding-left: 56px;
         }
         .status {
           padding-left: 32px;
