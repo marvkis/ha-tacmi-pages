@@ -258,9 +258,10 @@ class PagePublisher:
         warnings = []
         for obj in objects:
             entry = by_name.get(obj.key)
+            # an unused object answers with nothing at all
             if entry is None or (
                 isinstance(entry.value, str)
-                and any(error in entry.value for error in _ERROR_VALUES)
+                and (not entry.value or any(error in entry.value for error in _ERROR_VALUES))
             ):
                 warnings.append(obj.key)
         return warnings

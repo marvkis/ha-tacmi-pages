@@ -108,15 +108,27 @@ export class TreeView extends LitElement {
 
   private _groupClicked(entryId: string, node: number, group: Group): void {
     const key = `${entryId}/${node}/${group.key}`;
-    // the list carries the current values, so it is read every time it opens
-    if (group.implemented && this._toggle(key)) {
-      void this._load(
-        () => getObjects(this.hass, entryId, node, group.key),
-        (branch) => {
-          this._objects = { ...this._objects, [key]: branch };
-        },
-      );
+    if (!group.implemented || !this._toggle(key)) {
+      return;
     }
+    if (group.folder) {
+      if (!this._groups[key]) {
+        void this._load(
+          () => getGroups(this.hass, entryId, node, group.key),
+          (branch) => {
+            this._groups = { ...this._groups, [key]: branch };
+          },
+        );
+      }
+      return;
+    }
+    // the list carries the current values, so it is read every time it opens
+    void this._load(
+      () => getObjects(this.hass, entryId, node, group.key),
+      (branch) => {
+        this._objects = { ...this._objects, [key]: branch };
+      },
+    );
   }
 
   /** Forget everything read below a device, after it was refreshed. */
@@ -161,7 +173,13 @@ export class TreeView extends LitElement {
     >`;
   }
 
-  private _renderObject(entryId: string, node: number, group: string, object: CmiObject) {
+  private _renderObject(
+    entryId: string,
+    node: number,
+    group: string,
+    object: CmiObject,
+    depth: number,
+  ) {
     const selection = this.selection;
     const selected =
       selection?.kind === "object" &&
@@ -171,7 +189,7 @@ export class TreeView extends LitElement {
       selection.instance === object.instance;
     return html`<li>
       <button
-        class="item depth3 ${selected ? "selected" : ""}"
+        class="item depth${depth} ${selected ? "selected" : ""}"
         aria-current=${selected ? "true" : "false"}
         @click=${() =>
           this._select({
@@ -189,13 +207,21 @@ export class TreeView extends LitElement {
     </li>`;
   }
 
-  private _renderGroup(entryId: string, node: number, group: Group) {
+  private _renderGroup(
+    entryId: string,
+    node: number,
+    group: Group,
+    depth = 2,
+  ): TemplateResult {
+    const t = this._t;
     const key = `${entryId}/${node}/${group.key}`;
     const open = this._open.has(key);
-    const branch = this._objects[key];
+    const children: Branch<unknown> | undefined = group.folder
+      ? this._groups[key]
+      : this._objects[key];
     return html`<li>
       <button
-        class="item depth2"
+        class="item depth${depth}"
         ?disabled=${!group.implemented}
         aria-expanded=${open ? "true" : "false"}
         @click=${() => this._groupClicked(entryId, node, group)}
@@ -204,14 +230,24 @@ export class TreeView extends LitElement {
         <span class="name">${group.label}</span>
         ${group.implemented
           ? nothing
-          : html`<span class="chip">${this._t("tree.later")}</span>`}
+          : html`<span class="chip">${t("tree.later")}</span>`}
       </button>
       ${open
-        ? html`${this._status(branch, this._t("tree.no_objects"))}
+        ? html`${this._status(children, t("tree.no_objects"))}
             <ul>
-              ${branch?.items?.map((object) =>
-                this._renderObject(entryId, node, group.key, object),
-              )}
+              ${group.folder
+                ? this._groups[key]?.items?.map((child) =>
+                    this._renderGroup(entryId, node, child, depth + 1),
+                  )
+                : this._objects[key]?.items?.map((object) =>
+                    this._renderObject(
+                      entryId,
+                      node,
+                      group.key,
+                      object,
+                      depth + 1,
+                    ),
+                  )}
             </ul>`
         : nothing}
     </li>`;
@@ -324,6 +360,9 @@ export class TreeView extends LitElement {
       .depth3 {
         padding-left: 56px;
       }
+      .depth4 {
+        padding-left: 72px;
+      }
       .caret {
         display: inline-block;
         width: 1em;
@@ -352,6 +391,9 @@ export class TreeView extends LitElement {
         }
         .depth3 {
           padding-left: 32px;
+        }
+        .depth4 {
+          padding-left: 40px;
         }
         .status {
           padding-left: 32px;

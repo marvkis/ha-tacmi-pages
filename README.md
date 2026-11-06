@@ -14,7 +14,7 @@ It is not affiliated with or endorsed by Technische Alternative.
 ## Features
 
 - A panel in the sidebar shows your C.M.I.s and their CAN devices and generates API pages from the values you
-  select, no TA-Designer needed. Available for inputs and outputs so far.
+  select, no TA-Designer needed. Available for inputs, outputs, fixed values and the CAN, DL and Modbus lists so far.
 - Creates an entity for every object of an API page automatically, with the type derived from the value
   (sensor, binary sensor, number, select, switch, time).
 - Writes changeable values back to the C.M.I.
@@ -95,8 +95,8 @@ time, so several pages do not overload it.
 
 Open **TA C.M.I. Pages** in the sidebar (administrators only).
 
-1. Under **Devices**, open a C.M.I., a device (CAN ID, type, version, serial number), then its inputs or outputs.
-   Other menu entries of the device are marked as coming later.
+1. Under **Devices**, open a C.M.I., a device (CAN ID, type, version, serial number), then a menu entry: inputs,
+   fixed values, outputs, or the input and output lists of the CAN, DL and Modbus buses. Functions are marked as coming later.
 2. Select an object to see its summary and current values. Use the export icon on a value and choose an API page or
    create a new one; repeat this to put the value on further pages, and use **−** to take it off a page again. A value
    on a page is read-only in Home Assistant until you tick **Changeable** next to it.
@@ -117,6 +117,8 @@ Good to know:
 - **Entity IDs are stable.** Renaming a value or the object on the controller keeps the entity. Removing a value
   from a page removes its entity at the next publish, and so does changing **Changeable**, because that changes the
   entity type.
+- Only objects in use are listed, and reading a list with 64 entries takes a few seconds. If the C.M.I. cannot deliver a
+  value, Publish names it.
 - Deleting a generated page through the integration card leaves its file on the SD card. Delete it in the panel to
   remove the file as well.
 

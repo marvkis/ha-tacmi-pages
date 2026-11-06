@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+from collections import Counter
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
 
@@ -150,6 +151,8 @@ class ListRow:
     name: str
     values: list[str] = field(default_factory=list)
     is_pair: bool = False
+    # page code of a row that leads to a further page
+    target: str | None = None
 
     @property
     def used(self) -> bool:
@@ -173,7 +176,12 @@ class _ListParser(_ClassTreeParser):
             return
         classes = self.stack[-1]
         if "BOX" in classes:
-            self._current = ListRow(None, "", is_pair=any(c.endswith("_MIX") for c in classes))
+            self._current = ListRow(
+                None,
+                "",
+                is_pair=any(c.endswith("_MIX") for c in classes),
+                target=(dict(attrs).get("fadresse") or "").lower() or None,
+            )
             self.rows.append(self._current)
         elif self._current is not None and "bez" in classes:
             self._start_capture(is_name=True)
@@ -216,6 +224,19 @@ def parse_list_page(html: str) -> list[ListRow]:
     parser.feed(html)
     parser.close()
     return parser.rows
+
+
+def used_rows(rows: list[ListRow], *, may_lack_value: bool = False) -> list[ListRow]:
+    """Return the rows of objects in use.
+
+    With ``may_lack_value``, a row without a value also counts unless it carries the name that
+    the other rows without a value share. That name means "unused", in the language of the device.
+    """
+    if not may_lack_value:
+        return [row for row in rows if row.used]
+    names = Counter(row.name for row in rows if not row.used)
+    unused_name = names.most_common(1)[0][0] if names else None
+    return [row for row in rows if row.used or row.name != unused_name]
 
 
 @dataclass(frozen=True, slots=True)

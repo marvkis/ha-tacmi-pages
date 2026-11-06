@@ -75,6 +75,70 @@ COUNTERS = (
 )
 
 
+def _row(name: str, *values: str) -> object:
+    return menu.ListRow(1, name, list(values))
+
+
+def test_used_rows_by_value() -> None:
+    rows = [_row("A", "1"), _row("unbenutzt"), _row("B")]
+    assert [r.name for r in menu.used_rows(rows)] == ["A"]
+
+
+def test_used_rows_tolerates_used_rows_without_a_value() -> None:
+    rows = [_row("unbenutzt"), _row("Vorlauf"), _row("unbenutzt"), _row("Puffer", "1 V")]
+    assert [r.name for r in menu.used_rows(rows, may_lack_value=True)] == ["Vorlauf", "Puffer"]
+    assert menu.used_rows([_row("unbenutzt"), _row("unbenutzt")], may_lack_value=True) == []
+    assert menu.used_rows([], may_lack_value=True) == []
+
+
+def test_list_row_keeps_its_target() -> None:
+    rows = menu.parse_list_page(
+        '<div class="HEADLINE">CAN-Bus</div><div class="BOX BOX_BUS" fadresse="0A005A85">'
+        '<div class="bez">CAN-Einstellungen</div></div>'
+        '<div class="BOX BOX_BUS_IN" fadresse="0a205800"><div class="bez">Analog</div></div>'
+    )
+    assert [(r.number, r.name, r.target) for r in rows] == [
+        (None, "CAN-Einstellungen", "0a005a85"),
+        (None, "Analog", "0a205800"),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("object_class", "point", "read", "write"),
+    [
+        ("fixed_value", "value", "10024140A87", "10044140A87"),
+        ("dl_input", "value", "10021500A87", None),
+        ("can_analog_input", "value", "10022500A87", None),
+        ("can_digital_input", "value", "10023500A87", None),
+        ("modbus_input", "value", "10027500A87", None),
+        ("dl_output", "value", "100 21D5 0A87", None),
+        ("can_analog_output", "value", "100 22D5 0A87", None),
+        ("can_digital_output", "value", "100 23D5 0A87", None),
+        ("modbus_output", "value", "100 27D5 0A87", None),
+    ],
+)
+def test_addresses_of_the_object_classes(
+    object_class: str, point: str, read: str, write: str | None
+) -> None:
+    obj = addressing.PageObject.from_dict(
+        {
+            "node": 10,
+            "object_class": object_class,
+            "instance": 1,
+            "point": point,
+            "description": "x",
+            "writable": write is not None,
+        }
+    )
+    assert obj.read_address == read.replace(" ", "")
+    assert obj.write_address == write
+
+
+def test_object_names_are_unique_and_fit_a_page_line() -> None:
+    shorts = [cls.short for cls in addressing.OBJECT_CLASSES.values()]
+    assert len(set(shorts)) == len(shorts)
+
+
 def test_parse_nodes() -> None:
     assert menu.parse_nodes("10,UVR610,UVR610;\n11,CANIO45,CAN-I/O 45;") == [
         menu.NodeInfo(10, "UVR610"),
@@ -201,7 +265,8 @@ def test_page_object_key_ignores_description() -> None:
         {"node": 63},
         {"instance": 0},
         {"object_class": "input", "point": "value", "writable": True},
-        {"object_class": "fixed_value", "point": "value"},  # not implemented yet
+        {"object_class": "function", "point": "value"},  # not implemented yet
+        {"object_class": "can_bus", "point": "value"},  # a folder has no values
     ],
 )
 def test_page_object_rejects_invalid(bad: dict[str, object]) -> None:

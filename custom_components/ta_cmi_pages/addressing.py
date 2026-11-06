@@ -50,11 +50,53 @@ class ObjectClass:
     counters_page_type: int | None = None
     summary: tuple[SummaryField, ...] = ()
     points: tuple[DataPoint, ...] = ()
+    # a menu of further list pages instead of a list of objects
+    is_folder: bool = False
+    parent: str | None = None
+    # list pages of the buses: no used object was available to confirm that it shows a value
+    row_may_lack_value: bool = False
 
     @property
     def implemented(self) -> bool:
-        """Return True if objects of this class can be opened in the panel."""
-        return bool(self.points)
+        """Return True if this entry can be opened in the panel."""
+        return self.is_folder or bool(self.points)
+
+
+def _bus_input(key: str, short: str, menu: int, parent: str, page: int, block: int) -> ObjectClass:
+    """Build a bus input: its value is at block + 0x50, like that of a physical input.
+
+    Confirmed on real pages for the DL inputs (2150) and CAN analog inputs (2250). On unused
+    instances, the fields of the CAN digital (2350) and Modbus inputs (2750) answer the same way.
+    """
+    summary_key = "source_node" if parent == "can_bus" else "type"
+    return ObjectClass(
+        key=key,
+        short=short,
+        menu=menu,
+        parent=parent,
+        settings_page_type=page,
+        summary=(SummaryField(summary_key, block + 0x10),),
+        points=(DataPoint("value", block + 0x50, list_value=0),),
+        row_may_lack_value=True,
+    )
+
+
+def _bus_output(key: str, short: str, menu: int, parent: str, page: int, block: int) -> ObjectClass:
+    """Build a bus output: block + 0x50 is its source, as selected in the menu.
+
+    The value at block + 0x55 is an assumption from the same layout on the input variables of
+    functions (source, status, then the values). No used bus output was available to confirm it.
+    """
+    return ObjectClass(
+        key=key,
+        short=short,
+        menu=menu,
+        parent=parent,
+        settings_page_type=page,
+        summary=(SummaryField("source", block + 0x50),),
+        points=(DataPoint("value", block + 0x55, list_value=0),),
+        row_may_lack_value=True,
+    )
 
 
 OBJECT_CLASSES: dict[str, ObjectClass] = {
@@ -72,7 +114,20 @@ OBJECT_CLASSES: dict[str, ObjectClass] = {
             ),
             points=(DataPoint("value", 0x2050, list_value=0),),
         ),
-        ObjectClass(key="fixed_value", short="fix", menu=0x03),
+        ObjectClass(
+            key="fixed_value",
+            short="fix",
+            menu=0x03,
+            settings_page_type=0x5A05,
+            summary=(
+                SummaryField("type", 0x2410),
+                SummaryField("quantity", 0x2413),
+                SummaryField("minimum", 0x2415),
+                SummaryField("maximum", 0x2416),
+                SummaryField("changeable_by", 0x2411),
+            ),
+            points=(DataPoint("value", 0x2414, write_index=0x4414, list_value=0),),
+        ),
         ObjectClass(
             key="output",
             short="out",
@@ -92,9 +147,17 @@ OBJECT_CLASSES: dict[str, ObjectClass] = {
             ),
         ),
         ObjectClass(key="function", short="fn", menu=0x05),
-        ObjectClass(key="can_bus", short="can", menu=0x07),
-        ObjectClass(key="dl_bus", short="dl", menu=0x08),
-        ObjectClass(key="modbus", short="mb", menu=0x12),
+        ObjectClass(key="can_bus", short="can", menu=0x07, is_folder=True),
+        _bus_input("can_analog_input", "canai", 0x20, "can_bus", 0x5905, 0x2200),
+        _bus_input("can_digital_input", "candi", 0x21, "can_bus", 0x5985, 0x2300),
+        _bus_output("can_analog_output", "canao", 0x22, "can_bus", 0x5945, 0x2280),
+        _bus_output("can_digital_output", "cando", 0x23, "can_bus", 0x59C5, 0x2380),
+        ObjectClass(key="dl_bus", short="dl", menu=0x08, is_folder=True),
+        _bus_input("dl_input", "dli", 0x30, "dl_bus", 0x5885, 0x2100),
+        _bus_output("dl_output", "dlo", 0x31, "dl_bus", 0x58C5, 0x2180),
+        ObjectClass(key="modbus", short="mb", menu=0x12, is_folder=True),
+        _bus_input("modbus_input", "mbi", 0x37, "modbus", 0x5B85, 0x2700),
+        _bus_output("modbus_output", "mbo", 0x38, "modbus", 0x5BC5, 0x2780),
     )
 }
 

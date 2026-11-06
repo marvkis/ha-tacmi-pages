@@ -123,9 +123,9 @@ async def _ws_get_nodes(hass: HomeAssistant, data: PanelData, msg: dict[str, Any
     return await data.catalog.async_get_nodes()
 
 
-@_entry_command("get_groups", {vol.Required("node"): int})
+@_entry_command("get_groups", {vol.Required("node"): int, vol.Optional("parent"): str})
 async def _ws_get_groups(hass: HomeAssistant, data: PanelData, msg: dict[str, Any]) -> Any:
-    return await data.catalog.async_get_groups(msg["node"])
+    return await data.catalog.async_get_groups(msg["node"], msg.get("parent"))
 
 
 @_entry_command("get_objects", {vol.Required("node"): int, vol.Required("group"): str})

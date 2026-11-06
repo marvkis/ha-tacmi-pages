@@ -79,7 +79,7 @@ tests/
 - Entry changes (subentry add/remove/reconfigure, credentials) reload the entry through an update
   listener; therefore flows use `async_update_and_abort`, never `async_update_reload_and_abort`.
 - Panel: a new menu entry of a device is added in `addressing.OBJECT_CLASSES`; a class without data points is shown but
-  cannot be opened. Menu texts come in the language of the device, so parsers must not depend on them. Values are
+  cannot be opened, a class with `is_folder` lists the classes that name it as `parent`. Menu texts come in the language of the device, so parsers must not depend on them. Values are
   never cached, the structure is. A generated page is a subentry with `managed: true` and `objects`; its drafts stay in
   the panel store, because a subentry change reloads the entry. The addresses are always derived on the server.
 - **Publishing must never overwrite a page without `page_builder.MANAGED_MARKER`**: the C.M.I. overwrites without asking.
@@ -167,4 +167,7 @@ component symlinked in, plus a fake C.M.I. See `../ha-dev/README.md`. Restart HA
   the rest is based on the Java sources and the fake C.M.I. in `../ha-dev`.
 - The panel was verified on a real C.M.I. with one UVR610 only: tree, details, login, publish, republish and delete.
   Other x2 devices are untested. Whether the version page changes with every relevant reconfiguration is unverified.
+- The test controller has no used CAN, DL or Modbus objects. The input values are confirmed by real pages for DL (`2150`)
+  and CAN analog (`2250`) only. The value of bus outputs (`xxD5`) and how used rows of these lists look are assumptions:
+  see `addressing._bus_output` and `ObjectClass.row_may_lack_value`.
 - The file of a generated page stays on the SD card when its subentry is deleted through the integration card.

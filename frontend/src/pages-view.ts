@@ -10,7 +10,7 @@ import {
   type Page,
   type PageObject,
 } from "./api";
-import { errorText, translator, type TextKey } from "./localize";
+import { errorText, pointLabel, translator, type TextKey } from "./localize";
 import type { PageStore } from "./page-store";
 import { sharedStyles } from "./styles";
 
@@ -109,8 +109,10 @@ export class PagesView extends LitElement {
   }
 
   private _objectLabel(obj: PageObject): string {
-    const point = this._t(`point.${obj.object_class}.${obj.point}` as TextKey);
-    return `CAN ${obj.node} · ${obj.object_class === "input" ? "In" : "Out"} ${obj.instance} · ${point}`;
+    const t = this._t;
+    const objectClass = t(`class.${obj.object_class}` as TextKey);
+    const point = pointLabel(t, obj.object_class, obj.point);
+    return `${t("tree.can_id", { node: obj.node })} · ${objectClass} ${obj.instance} · ${point}`;
   }
 
   private _renderObject(entryId: string, page: Page, obj: PageObject) {

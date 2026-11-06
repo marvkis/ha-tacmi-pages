@@ -39,6 +39,7 @@ from .menu import (
     parse_main_menu,
     parse_nodes,
     parse_version_page,
+    used_rows,
 )
 from .parser import parse_changer_page
 
@@ -218,21 +219,36 @@ class Catalog:
         self._storage.async_schedule_save()
         return result
 
-    async def async_get_groups(self, node: int) -> list[dict[str, Any]]:
-        """Return the top level of a device, from the cache if possible."""
+    async def async_get_groups(self, node: int, parent: str | None = None) -> list[dict[str, Any]]:
+        """Return the entries of the main menu or of a folder, from the cache if possible."""
         cache = self._node_cache(node)
-        if "menu" not in cache:
-            html = await self._async_menu_page(node, menu_code(node, MENU_MAIN))
-            cache["menu"] = {
-                str(entry.menu): entry.label
-                for entry in parse_main_menu(html)
-                if entry.menu is not None
-            }
+        labels: dict[str, str] = cache.setdefault("menu", {})
+        loaded: list[str] = cache.setdefault("loaded_menus", [])
+        menu_key = parent or ""
+        if menu_key not in loaded:
+            if parent is None:
+                html = await self._async_menu_page(node, menu_code(node, MENU_MAIN))
+                entries = [(entry.menu, entry.label) for entry in parse_main_menu(html)]
+            else:
+                folder = _object_class(parent)
+                html = await self._async_menu_page(node, menu_code(node, folder.menu))
+                entries = [
+                    (int(row.target[2:4], 16), row.name)
+                    for row in parse_list_page(html)
+                    if row.target and row.target.endswith("5800")
+                ]
+            labels.update({str(menu): label for menu, label in entries if menu is not None})
+            loaded.append(menu_key)
             self._storage.async_schedule_save()
         return [
-            {"key": cls.key, "label": cache["menu"][str(cls.menu)], "implemented": cls.implemented}
+            {
+                "key": cls.key,
+                "label": labels[str(cls.menu)],
+                "implemented": cls.implemented,
+                "folder": cls.is_folder,
+            }
             for cls in OBJECT_CLASSES.values()
-            if str(cls.menu) in cache["menu"]
+            if cls.parent == parent and str(cls.menu) in labels
         ]
 
     async def _async_read_list(self, node: int, cls: ObjectClass) -> list[ListRow]:
@@ -253,11 +269,12 @@ class Catalog:
 
     async def async_get_objects(self, node: int, class_key: str) -> list[dict[str, Any]]:
         """Return the used objects of a class with their current values."""
-        rows = await self._async_read_list(node, _object_class(class_key))
+        cls = _class_with_objects(class_key)
+        rows = await self._async_read_list(node, cls)
         return [
             {"instance": row.number, "name": row.name, "values": row.values, "pair": row.is_pair}
-            for row in rows
-            if row.number is not None and row.used
+            for row in used_rows(rows, may_lack_value=cls.row_may_lack_value)
+            if row.number is not None
         ]
 
     async def _async_changer_current(self, node: int, instance: int, index: int) -> str | None:
@@ -309,7 +326,7 @@ class Catalog:
         self, node: int, class_key: str, instance: int, *, refresh: bool = False
     ) -> dict[str, Any]:
         """Return summary, data points and current values of an object."""
-        cls = _object_class(class_key)
+        cls = _class_with_objects(class_key)
         live = self._live.get((node, class_key))
         if live is None or time.monotonic() - live.fetched > _LIVE_LIST_LIFETIME:
             rows = await self._async_read_list(node, cls)
@@ -373,6 +390,13 @@ class Catalog:
             stored[level] = password
         self._tokens.pop(node, None)
         await self._storage.async_save()
+
+
+def _class_with_objects(key: str) -> ObjectClass:
+    cls = _object_class(key)
+    if not cls.points:
+        raise CmiItemNotFound(key)
+    return cls
 
 
 def _object_class(key: str) -> ObjectClass:

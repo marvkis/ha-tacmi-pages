@@ -28,6 +28,7 @@ export interface Group {
   key: string;
   label: string;
   implemented: boolean;
+  folder: boolean;
 }
 
 export interface CmiObject {
@@ -109,8 +110,17 @@ export const listCmis = (hass: Hass) => call<Cmi[]>(hass, "list_cmis");
 export const getNodes = (hass: Hass, entry_id: string) =>
   call<DeviceNode[]>(hass, "get_nodes", { entry_id });
 
-export const getGroups = (hass: Hass, entry_id: string, node: number) =>
-  call<Group[]>(hass, "get_groups", { entry_id, node });
+export const getGroups = (
+  hass: Hass,
+  entry_id: string,
+  node: number,
+  parent?: string,
+) =>
+  call<Group[]>(hass, "get_groups", {
+    entry_id,
+    node,
+    ...(parent ? { parent } : {}),
+  });
 
 export const getObjects = (
   hass: Hass,

@@ -15,7 +15,7 @@ import {
   type PageObject,
   type Point,
 } from "./api";
-import { errorText, translator, type TextKey } from "./localize";
+import { errorText, pointLabel, translator, type TextKey } from "./localize";
 import type { PageStore } from "./page-store";
 import { sharedStyles } from "./styles";
 
@@ -28,7 +28,7 @@ const EXPORT_ICON = svg`<svg viewBox="0 0 24 24" width="20" height="20" aria-hid
 const REMOVE_ICON = svg`<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M7,13V11H17V13H7M12,2A10,10 0 0,1 22,12A10,10 0 0,1 12,22A10,10 0 0,1 2,12A10,10 0 0,1 12,2M12,4A8,8 0 0,0 4,12A8,8 0 0,0 12,20A8,8 0 0,0 20,12A8,8 0 0,0 12,4Z"/></svg>`;
 
 // the value an object stands for: naming it in the description would only repeat the object
-const MAIN_POINTS: Record<string, string> = { input: "value", output: "value" };
+const MAIN_POINT = "value";
 
 /** Summary and current values of an object, and its links to API pages. */
 export class ObjectDetails extends LitElement {
@@ -97,12 +97,12 @@ export class ObjectDetails extends LitElement {
   }
 
   private _pointLabel(point: string): string {
-    return this._t(`point.${this.group}.${point}` as TextKey);
+    return pointLabel(this._t, this.group, point);
   }
 
   private _description(point: Point): string {
     const name = this._details?.name ?? "";
-    return MAIN_POINTS[this.group] === point.point
+    return point.point === MAIN_POINT
       ? name
       : `${name} ${this._pointLabel(point.point)}`.trim();
   }

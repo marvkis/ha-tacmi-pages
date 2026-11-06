@@ -81,12 +81,29 @@ const en = {
   "field.variable": "Measured variable",
   "field.sensor": "Sensor",
   "field.manual_by": "Manual mode changeable by",
-  "point.input.value": "Measured value",
-  "point.output.mode": "Mode",
-  "point.output.state": "Switching state",
-  "point.output.value": "Value",
-  "point.output.hours_total": "Operating hours",
-  "point.output.hours_today": "Operating hours today",
+  "field.quantity": "Quantity",
+  "field.minimum": "Minimum",
+  "field.maximum": "Maximum",
+  "field.changeable_by": "Changeable by",
+  "field.source_node": "Node",
+  "field.source": "Source",
+  "point.measured_value": "Measured value",
+  "point.mode": "Mode",
+  "point.state": "Switching state",
+  "point.value": "Value",
+  "point.hours_total": "Operating hours",
+  "point.hours_today": "Operating hours today",
+  "class.input": "Input",
+  "class.output": "Output",
+  "class.fixed_value": "Fixed value",
+  "class.can_analog_input": "CAN analog input",
+  "class.can_digital_input": "CAN digital input",
+  "class.can_analog_output": "CAN analog output",
+  "class.can_digital_output": "CAN digital output",
+  "class.dl_input": "DL input",
+  "class.dl_output": "DL output",
+  "class.modbus_input": "Modbus input",
+  "class.modbus_output": "Modbus output",
 };
 
 export type TextKey = keyof typeof en;
@@ -174,12 +191,29 @@ const de: Record<TextKey, string> = {
   "field.variable": "Messgröße",
   "field.sensor": "Sensor",
   "field.manual_by": "Handbetrieb änderbar durch",
-  "point.input.value": "Messwert",
-  "point.output.mode": "Modus",
-  "point.output.state": "Schaltzustand",
-  "point.output.value": "Wert",
-  "point.output.hours_total": "Betriebsstunden",
-  "point.output.hours_today": "Betriebsstunden heute",
+  "field.quantity": "Größe",
+  "field.minimum": "Minimum",
+  "field.maximum": "Maximum",
+  "field.changeable_by": "Änderbar durch",
+  "field.source_node": "Knoten",
+  "field.source": "Quelle",
+  "point.measured_value": "Messwert",
+  "point.mode": "Modus",
+  "point.state": "Schaltzustand",
+  "point.value": "Wert",
+  "point.hours_total": "Betriebsstunden",
+  "point.hours_today": "Betriebsstunden heute",
+  "class.input": "Eingang",
+  "class.output": "Ausgang",
+  "class.fixed_value": "Fixwert",
+  "class.can_analog_input": "CAN-Analogeingang",
+  "class.can_digital_input": "CAN-Digitaleingang",
+  "class.can_analog_output": "CAN-Analogausgang",
+  "class.can_digital_output": "CAN-Digitalausgang",
+  "class.dl_input": "DL-Eingang",
+  "class.dl_output": "DL-Ausgang",
+  "class.modbus_input": "Modbus-Eingang",
+  "class.modbus_output": "Modbus-Ausgang",
 };
 
 export type Translate = (
@@ -201,4 +235,15 @@ export function errorText(t: Translate, error: unknown): string {
   const { code, message } = error as { code?: string; message?: string };
   const key = `error.${code}`;
   return key in en ? t(key as TextKey) : (message ?? String(error));
+}
+
+/** Label of a data point: the value of an input is what it measures. */
+export function pointLabel(
+  t: Translate,
+  objectClass: string,
+  point: string,
+): string {
+  return objectClass.endsWith("input") && point === "value"
+    ? t("point.measured_value")
+    : t(`point.${point}` as TextKey);
 }

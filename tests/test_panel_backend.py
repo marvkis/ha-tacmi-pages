@@ -25,7 +25,26 @@ MAIN_MENU = (
     '<div class="menubutton" fadresse="0a025800"><div></div><span>Eingänge</span></div>'
     '<div class="menubutton" fadresse="0a035800"><div></div><span>Fixwerte</span></div>'
     '<div class="menubutton" fadresse="0a045800"><div></div><span>Ausgänge</span></div>'
+    '<div class="menubutton" fadresse="0a075800"><div></div><span>CAN-Bus</span></div>'
     '<div class="menubutton" fadresse="0a0b5800"><div></div><span>Version</span></div>'
+)
+CAN_MENU = (
+    '<div class="HEADLINE">CAN-Bus</div><div class="BOX BOX_BUS" fadresse="0a245800">'
+    '<div class="bez">Datenlogging</div></div><div class="BOX BOX_BUS" fadresse="0a005a85">'
+    '<div class="bez">CAN-Einstellungen</div></div><div class="BOX BOX_BUS_IN" fadresse="0a205800">'
+    '<div class="bez">CAN-Analogeingänge</div></div><div class="BOX BOX_BUS_OUT" '
+    'fadresse="0a225800"><div class="bez">CAN-Analogausgänge</div></div>'
+)
+CAN_INPUTS = (
+    '<div class="HEADLINE">CAN-Bus</div><div class="HEADLINE_M">Analog</div>'
+    '<div class="BOX BOX_BUS_IN"><div class="bez">1: Aussen</div><div class="val"><div>'
+    '7.5 °C</div></div></div><div class="BOX BOX_BUS_IN"><div class="bez">2: unbenutzt</div></div>'
+    '<div class="BOX BOX_BUS_IN"><div class="bez">3: unbenutzt</div></div>'
+)
+FIXED_VALUES = (
+    '<div class="HEADLINE">Fixwerte</div><div class="BOX BOX_FIX"><div class="bez">1: Soll'
+    '</div><div class="val"><div class="VALUE_C_MENU" adresse="10044140a87">25.0 °C</div></div>'
+    '</div><div class="BOX BOX_FIX"><div class="bez">2: unbenutzt</div></div>'
 )
 INPUTS = (
     '<div class="HEADLINE">Eingänge</div><div class="BOX BOX_IN"><div class="bez">1: Vorlauf'
@@ -77,7 +96,12 @@ class FakeCmi:
         self.files = {"1.CGI": b"t <div>hk1 Designer: \r\nc o c 10020500A91\r\nt </div>\r\n."}
         self.version = _version()
         self.upload_fails = False
-        self.values = {"2050": "17.8 °C", "20DA": "Auto"}
+        self.values = {
+            "2050": "17.8 °C",
+            "20DA": "Auto",
+            "2414": "25.0 °C",
+            "2250": "7.5 °C",
+        }
 
     def install(self) -> None:
         """Register the routes; the mock takes the first match."""
@@ -106,6 +130,9 @@ class FakeCmi:
             "0a005800": MAIN_MENU,
             "0a0b5800": self.version,
             "0a025800": INPUTS,
+            "0a035800": FIXED_VALUES,
+            "0a075800": CAN_MENU,
+            "0a205800": CAN_INPUTS,
             "0a045800": OUTPUTS,
             "0a005848": COUNTERS,
         }
@@ -120,8 +147,17 @@ class FakeCmi:
             text = _select("Analog")
         elif address[3:7] == "2090":
             text = _select("Ausgangspaar")
-        elif address[3:7] == "40DA":
+        elif address[3:7] in ("40DA", "4414"):
             text = _select("Auto")
+        elif address[3:7] == "2413":
+            text = _select("Temperatur °C")
+        elif address[3:7] == "2415":
+            text = (
+                '<input type="hidden" id="changeadr" name="changeadrx2" value="1">'
+                '<input id="changeto" type="number" name="changetox2" min="0" value="15.0">'
+            )
+        elif address[3:7] == "2210":
+            text = _select("Knoten 21")
         return self._response(url, text)
 
     async def _login(self, method: str, url: Any, data: Any) -> Any:
@@ -252,10 +288,11 @@ async def test_tree_shows_devices_groups_and_used_objects(ws: Any) -> None:
         }
     ]
     groups = (await ws("get_groups", node=10))["result"]
-    assert [(g["key"], g["label"], g["implemented"]) for g in groups] == [
-        ("input", "Eingänge", True),
-        ("fixed_value", "Fixwerte", False),
-        ("output", "Ausgänge", True),
+    assert [(g["key"], g["label"], g["implemented"], g["folder"]) for g in groups] == [
+        ("input", "Eingänge", True, False),
+        ("fixed_value", "Fixwerte", True, False),
+        ("output", "Ausgänge", True, False),
+        ("can_bus", "CAN-Bus", True, True),
     ]
     objects = (await ws("get_objects", node=10, group="input"))["result"]
     assert objects == [{"instance": 1, "name": "Vorlauf", "values": ["17.8 °C"], "pair": False}]
@@ -273,6 +310,63 @@ async def test_details_combine_summary_and_current_values(ws: Any) -> None:
         "hours_total": ("40m 06s", False),
         "hours_today": ("5s", False),
     }
+
+
+async def test_folder_lists_only_the_lists_of_objects(ws: Any, aioclient_mock: Any) -> None:
+    groups = (await ws("get_groups", node=10, parent="can_bus"))["result"]
+    assert [(g["key"], g["label"], g["folder"]) for g in groups] == [
+        ("can_analog_input", "CAN-Analogeingänge", False),
+        ("can_analog_output", "CAN-Analogausgänge", False),
+    ]
+    menus = _requests(aioclient_mock, "/devpagex.cgi")
+    await ws("get_groups", node=10, parent="can_bus")
+    assert _requests(aioclient_mock, "/devpagex.cgi") == menus
+
+
+async def test_bus_input_can_be_published(hass: HomeAssistant, ws: Any) -> None:
+    objects = (await ws("get_objects", node=10, group="can_analog_input"))["result"]
+    assert objects == [{"instance": 1, "name": "Aussen", "values": ["7.5 °C"], "pair": False}]
+    details = (await ws("get_details", node=10, group="can_analog_input", instance=1))["result"]
+    assert details["fields"] == {"source_node": "Knoten 21"}
+    assert details["points"] == [{"point": "value", "value": "7.5 °C", "changeable": False}]
+
+    page = await _draft(
+        ws,
+        [
+            {
+                "node": 10,
+                "object_class": "can_analog_input",
+                "instance": 1,
+                "point": "value",
+                "description": "Aussen",
+            }
+        ],
+    )
+    result = (await ws("publish_page", page=page))["result"]
+    await hass.async_block_till_done()
+    assert result["warnings"] == []
+    entity_id = er.async_get(hass).async_get_entity_id(
+        "sensor", DOMAIN, f"{result['id']}_n10_canai1_value"
+    )
+    assert hass.states.get(entity_id).state == "7.5"
+
+
+async def test_fixed_value_summary_and_changeable_value(ws: Any) -> None:
+    details = (await ws("get_details", node=10, group="fixed_value", instance=1))["result"]
+    assert details["fields"]["quantity"] == "Temperatur °C"
+    assert details["fields"]["minimum"] == "15.0"
+    assert details["points"] == [{"point": "value", "value": "25.0 °C", "changeable": True}]
+
+
+@pytest.mark.parametrize("group", ["function", "can_bus"])
+async def test_entries_without_values_have_no_objects(
+    ws: Any, aioclient_mock: Any, group: str
+) -> None:
+    menus = _requests(aioclient_mock, "/devpagex.cgi")
+    assert (await ws("get_objects", node=10, group=group))["error"]["code"] == "not_found"
+    response = await ws("get_details", node=10, group=group, instance=1)
+    assert response["error"]["code"] == "not_found"
+    assert _requests(aioclient_mock, "/devpagex.cgi") == menus
 
 
 async def test_details_of_unknown_object(ws: Any) -> None:
@@ -492,6 +586,16 @@ async def test_value_the_cmi_cannot_deliver_is_reported(
     page = await _draft(ws, [INPUT_VALUE, OUTPUT_MODE])
     response = await ws("publish_page", page=page)
     assert response["result"]["warnings"] == ["n10_out1_mode"]
+    await hass.async_block_till_done()
+
+
+async def test_empty_answer_of_an_unused_object_is_reported(
+    hass: HomeAssistant, ws: Any, fake_cmi: FakeCmi
+) -> None:
+    fake_cmi.values["2050"] = ""
+    page = await _draft(ws, [INPUT_VALUE, OUTPUT_MODE])
+    response = await ws("publish_page", page=page)
+    assert response["result"]["warnings"] == ["n10_in1_value"]
     await hass.async_block_till_done()
 
 
