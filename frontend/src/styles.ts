@@ -37,6 +37,7 @@ export const sharedStyles = css`
   button.danger {
     color: var(--error-color);
   }
+  select,
   input[type="text"],
   input[type="password"],
   input[type="number"] {

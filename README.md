@@ -97,8 +97,9 @@ Open **TA C.M.I. Pages** in the sidebar (administrators only).
 
 1. Under **Devices**, open a C.M.I., a device (CAN ID, type, version, serial number), then its inputs or outputs.
    Other menu entries of the device are marked as coming later.
-2. Select an object to see its summary and current values. Tick the API page each value should go on, or
-   create a new page. A value on a page is read-only in Home Assistant until you tick **Changeable** next to it.
+2. Select an object to see its summary and current values. Use **Export** on a value and choose an API page or
+   create a new one; repeat this to put the value on further pages, and use **−** to take it off a page again. A value
+   on a page is read-only in Home Assistant until you tick **Changeable** next to it.
 3. Under **API pages**, adjust names and the poll interval, then select **Publish**. This uploads the page to the
    SD card of the C.M.I. and creates its device and entities. Until then, your selection stays a draft.
 

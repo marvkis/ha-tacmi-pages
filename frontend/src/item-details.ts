@@ -20,6 +20,10 @@ import type { PageStore } from "./page-store";
 import { sharedStyles } from "./styles";
 
 const DEFAULT_SCAN_INTERVAL = 30;
+const NEW_PAGE = "__new_page__";
+
+// the value an object stands for: naming it in the description would only repeat the object
+const MAIN_POINTS: Record<string, string> = { input: "value", output: "value" };
 
 /** Summary and current values of an object, and its links to API pages. */
 export class ObjectDetails extends LitElement {
@@ -34,10 +38,21 @@ export class ObjectDetails extends LitElement {
   @state() private _details: Details | null = null;
   @state() private _error = "";
   @state() private _loading = false;
+  // the data point being exported and whether it goes on a new page
+  @state() private _exporting: string | null = null;
+  @state() private _creatingPage = false;
   @state() private _newPageName = "";
 
   private get _t() {
     return translator(this.hass.language);
+  }
+
+  private get _managedPages(): Page[] {
+    return this.pages
+      .filter((page) => page.managed)
+      .sort((a, b) =>
+        workingCopy(a).title.localeCompare(workingCopy(b).title),
+      );
   }
 
   protected override willUpdate(changed: Map<string, unknown>): void {
@@ -54,6 +69,7 @@ export class ObjectDetails extends LitElement {
     this._error = "";
     if (!refresh) {
       this._details = null;
+      this._closeExport();
     }
     try {
       const details = await getDetails(
@@ -79,14 +95,21 @@ export class ObjectDetails extends LitElement {
     return this._t(`point.${this.group}.${point}` as TextKey);
   }
 
-  private _object(point: Point, writable = false): PageObject {
+  private _description(point: Point): string {
+    const name = this._details?.name ?? "";
+    return MAIN_POINTS[this.group] === point.point
+      ? name
+      : `${name} ${this._pointLabel(point.point)}`.trim();
+  }
+
+  private _object(point: Point): PageObject {
     return {
       node: this.node,
       object_class: this.group,
       instance: this.instance,
       point: point.point,
-      description: `${this._details?.name ?? ""} ${this._pointLabel(point.point)}`.trim(),
-      writable,
+      description: this._description(point),
+      writable: false,
     };
   }
 
@@ -104,12 +127,20 @@ export class ObjectDetails extends LitElement {
     }
   }
 
-  private _toggleLink(page: Page, point: Point, linked: boolean): void {
+  private _addToPage(page: Page, point: Point): void {
     const wanted = this._object(point);
-    void this._edit(page, (objects) => {
-      const others = objects.filter((obj) => !sameObject(obj, wanted));
-      return linked ? [...others, wanted] : others;
-    });
+    this._closeExport();
+    void this._edit(page, (objects) => [
+      ...objects.filter((obj) => !sameObject(obj, wanted)),
+      wanted,
+    ]);
+  }
+
+  private _removeFromPage(page: Page, point: Point): void {
+    const wanted = this._object(point);
+    void this._edit(page, (objects) =>
+      objects.filter((obj) => !sameObject(obj, wanted)),
+    );
   }
 
   private _toggleWritable(page: Page, point: Point, writable: boolean): void {
@@ -121,40 +152,32 @@ export class ObjectDetails extends LitElement {
     );
   }
 
-  private async _createPage(): Promise<void> {
+  private async _createPage(point: Point): Promise<void> {
     this._error = "";
     try {
       await this.store.create(this.entryId, {
         title: this._newPageName,
         scan_interval: DEFAULT_SCAN_INTERVAL,
-        objects: [],
+        objects: [this._object(point)],
       });
-      this._newPageName = "";
+      this._closeExport();
     } catch (err) {
       this._error = errorText(this._t, err);
     }
   }
 
-  private _renderLink(page: Page, point: Point) {
+  private _closeExport(): void {
+    this._exporting = null;
+    this._creatingPage = false;
+    this._newPageName = "";
+  }
+
+  private _renderLink(page: Page, point: Point, linked: PageObject) {
     const t = this._t;
-    const wanted = this._object(point);
-    const draft = workingCopy(page);
-    const linked = draft.objects.find((obj) => sameObject(obj, wanted));
-    return html`<div class="link">
-      <label class="check">
-        <input
-          type="checkbox"
-          .checked=${linked !== undefined}
-          @change=${(event: Event) =>
-            this._toggleLink(
-              page,
-              point,
-              (event.target as HTMLInputElement).checked,
-            )}
-        />
-        ${draft.title}
-      </label>
-      ${linked && point.changeable
+    const title = workingCopy(page).title;
+    return html`<li class="link">
+      <span class="page-title">${title}</span>
+      ${point.changeable
         ? html`<label class="check small" title=${t("details.writable_hint")}>
             <input
               type="checkbox"
@@ -169,12 +192,95 @@ export class ObjectDetails extends LitElement {
             ${t("details.writable")}
           </label>`
         : nothing}
+      <button
+        class="remove danger"
+        title=${t("details.remove", { page: title })}
+        aria-label=${t("details.remove", { page: title })}
+        @click=${() => this._removeFromPage(page, point)}
+      >
+        −
+      </button>
+    </li>`;
+  }
+
+  private _renderExport(point: Point, available: Page[]) {
+    const t = this._t;
+    if (this._exporting !== point.point) {
+      return html`<button
+        class="export"
+        @click=${() => {
+          this._closeExport();
+          this._exporting = point.point;
+          this._creatingPage = !available.length;
+        }}
+      >
+        + ${t("details.export")}
+      </button>`;
+    }
+    const cancel = html`<button type="button" @click=${this._closeExport}>
+      ${t("common.cancel")}
+    </button>`;
+    if (this._creatingPage) {
+      return html`<form
+        class="row export-form"
+        @submit=${(event: Event) => {
+          event.preventDefault();
+          void this._createPage(point);
+        }}
+      >
+        <input
+          class="grow"
+          type="text"
+          aria-label=${t("details.new_page_name")}
+          placeholder=${t("details.new_page_name")}
+          .value=${this._newPageName}
+          @input=${(event: Event) => {
+            this._newPageName = (event.target as HTMLInputElement).value;
+          }}
+        />
+        <button class="primary" ?disabled=${!this._newPageName.trim()}>
+          ${t("details.create_page")}
+        </button>
+        ${cancel}
+      </form>`;
+    }
+    return html`<div class="row export-form">
+      <select
+        class="grow"
+        aria-label=${t("details.choose_page")}
+        @change=${(event: Event) => {
+          const choice = (event.target as HTMLSelectElement).value;
+          const page = available.find((other) => other.id === choice);
+          if (page) {
+            this._addToPage(page, point);
+          } else if (choice === NEW_PAGE) {
+            this._creatingPage = true;
+          }
+        }}
+      >
+        <option value="" selected disabled>${t("details.choose_page")}</option>
+        ${available.map(
+          (page) =>
+            html`<option value=${page.id}>${workingCopy(page).title}</option>`,
+        )}
+        <option value=${NEW_PAGE}>+ ${t("details.new_page")}</option>
+      </select>
+      ${cancel}
     </div>`;
   }
 
   private _renderPoint(point: Point) {
     const t = this._t;
-    const pages = this.pages.filter((page) => page.managed);
+    const wanted = this._object(point);
+    const links = this._managedPages.flatMap((page) => {
+      const linked = workingCopy(page).objects.find((obj) =>
+        sameObject(obj, wanted),
+      );
+      return linked ? [{ page, linked }] : [];
+    });
+    const available = this._managedPages.filter(
+      (page) => !links.some((link) => link.page.id === page.id),
+    );
     return html`<div class="point">
       <div class="row">
         <strong>${this._pointLabel(point.point)}</strong>
@@ -183,7 +289,14 @@ export class ObjectDetails extends LitElement {
           ? html`<span>${point.value}</span>`
           : html`<span class="muted small">${t("details.no_value")}</span>`}
       </div>
-      ${pages.map((page) => this._renderLink(page, point))}
+      ${links.length
+        ? html`<ul>
+            ${links.map(({ page, linked }) =>
+              this._renderLink(page, point, linked),
+            )}
+          </ul>`
+        : nothing}
+      ${this._renderExport(point, available)}
     </div>`;
   }
 
@@ -228,29 +341,6 @@ export class ObjectDetails extends LitElement {
         : nothing}
       <h3>${t("details.values")}</h3>
       ${details.points.map((point) => this._renderPoint(point))}
-      ${this.pages.some((page) => page.managed)
-        ? nothing
-        : html`<p class="muted small">${t("details.no_pages")}</p>`}
-      <form
-        class="row new-page"
-        @submit=${(event: Event) => {
-          event.preventDefault();
-          void this._createPage();
-        }}
-      >
-        <input
-          type="text"
-          aria-label=${t("details.new_page_name")}
-          placeholder=${t("details.new_page_name")}
-          .value=${this._newPageName}
-          @input=${(event: Event) => {
-            this._newPageName = (event.target as HTMLInputElement).value;
-          }}
-        />
-        <button ?disabled=${!this._newPageName.trim()}>
-          + ${t("details.new_page")}
-        </button>
-      </form>
       ${this.pages.some((page) => page.managed && page.draft)
         ? html`<p class="muted small">${t("details.draft_hint")}</p>`
         : nothing}
@@ -264,16 +354,34 @@ export class ObjectDetails extends LitElement {
         border-top: 1px solid var(--divider-color);
         padding: 12px 0;
       }
+      ul {
+        list-style: none;
+        margin: 8px 0 0;
+        padding: 0;
+      }
       .link {
         display: flex;
         flex-wrap: wrap;
         align-items: center;
-        gap: 0 16px;
-        margin-top: 4px;
+        gap: 0 12px;
+        padding: 2px 0;
       }
-      .new-page {
-        border-top: 1px solid var(--divider-color);
-        padding-top: 12px;
+      .page-title {
+        flex: 1 1 120px;
+        min-width: 0;
+        overflow-wrap: anywhere;
+      }
+      .remove {
+        min-width: 36px;
+        padding: 0 8px;
+      }
+      .export,
+      .export-form {
+        margin-top: 8px;
+      }
+      .grow {
+        flex: 1 1 160px;
+        min-width: 0;
       }
       details {
         margin-top: 12px;
