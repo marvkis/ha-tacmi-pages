@@ -107,6 +107,8 @@ export interface Page {
   managed: boolean;
   objects: PageObject[];
   draft: Draft | null;
+  /** The device of the page in Home Assistant, once it has entities. */
+  device_id: string | null;
 }
 
 export interface PublishResult {

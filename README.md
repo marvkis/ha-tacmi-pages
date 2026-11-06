@@ -101,11 +101,14 @@ Open **TA C.M.I. Pages** in the sidebar (administrators only).
 2. Select an object to see its summary and current values. Use the export icon on a value and choose an API page or
    create a new one; repeat this to put the value on further pages, and use **−** to take it off a page again. A value
    on a page is read-only in Home Assistant until you tick **Changeable** next to it.
+   The name a value has in Home Assistant is shown next to the page: select it to edit it. The lines of a time program stand for
+   several values, so their names are edited under **API pages**.
 3. Under **API pages**, adjust names and the poll interval, then select **Publish**. This uploads the page to the
    SD card of the C.M.I. and creates its device and entities. Until then, your selection stays a draft.
 
 Good to know:
 
+- **Open device** on a page under **API pages** leads to its device in Home Assistant, once the page is published.
 - **Your pages are safe.** A page without the marker of a generated page, such as a page from the TA-Designer, is
   never overwritten and is read-only in the panel. Generated pages take the highest free page ID, starting at 1024.
 - **Reading a controller is slow**, so the structure of a device is cached in Home Assistant, and only what you open

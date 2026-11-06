@@ -11,6 +11,7 @@ import pytest
 from homeassistant.config_entries import ConfigEntryState, ConfigSubentryData
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 from pytest_homeassistant_custom_component.test_util.aiohttp import (
@@ -804,6 +805,28 @@ async def test_publish_creates_page_at_the_top_and_entities(
 
     pages = (await ws("list_pages"))["result"]
     assert next(p for p in pages if p["id"] == subentry.subentry_id)["draft"] is None
+
+
+async def test_pages_know_their_device(
+    hass: HomeAssistant, ws: Any, entry: MockConfigEntry
+) -> None:
+    def device_of(page: str) -> str:
+        registry = dr.async_get(hass)
+        return next(
+            device.id
+            for device in dr.async_entries_for_config_entry(registry, entry.entry_id)
+            if (DOMAIN, page) in device.identifiers
+        )
+
+    draft = await _draft(ws, [INPUT_VALUE])
+    pages = {page["id"]: page for page in (await ws("list_pages"))["result"]}
+    assert pages[draft]["device_id"] is None
+    assert pages["designer"]["device_id"] == device_of("designer")
+
+    result = (await ws("publish_page", page=draft))["result"]
+    await hass.async_block_till_done()
+    pages = {page["id"]: page for page in (await ws("list_pages"))["result"]}
+    assert pages[result["id"]]["device_id"] == device_of(result["id"])
 
 
 async def test_next_page_takes_the_next_free_id(

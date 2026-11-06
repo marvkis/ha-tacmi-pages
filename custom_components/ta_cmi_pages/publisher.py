@@ -15,6 +15,7 @@ from typing import Any
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState, ConfigSubentry
 from homeassistant.const import CONF_SCAN_INTERVAL
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util.ulid import ulid_now
 
@@ -26,6 +27,7 @@ from .const import (
     CONF_OBJECTS,
     CONF_PAGE_ID,
     DEFAULT_SCAN_INTERVAL,
+    DOMAIN,
     MAX_PAGE_ID,
     SCHEMATIC_DIRECTORY,
     SUBENTRY_TYPE_PAGE,
@@ -107,6 +109,7 @@ class PagePublisher:
                     "managed": bool(subentry.data.get(CONF_MANAGED)),
                     "objects": list(subentry.data.get(CONF_OBJECTS, [])),
                     "draft": draft,
+                    "device_id": self._device_id(subentry_id),
                 }
             )
         pages += [
@@ -118,11 +121,20 @@ class PagePublisher:
                 "managed": True,
                 "objects": [],
                 "draft": draft,
+                "device_id": None,
             }
             for page, draft in self._storage.drafts.items()
             if page not in self._entry.subentries
         ]
         return pages
+
+    def _device_id(self, subentry_id: str) -> str | None:
+        """Return the device of a page, which exists once it has entities."""
+        registry = dr.async_get(self._hass)
+        for device in dr.async_entries_for_config_entry(registry, self._entry.entry_id):
+            if (DOMAIN, subentry_id) in device.identifiers:
+                return device.id
+        return None
 
     async def async_save_draft(
         self,

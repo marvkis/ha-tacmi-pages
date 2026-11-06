@@ -67,10 +67,15 @@ export class ObjectDetails extends LitElement {
   @state() private _exporting: string | null = null;
   @state() private _creatingPage = false;
   @state() private _newPageName = "";
+  // the name being edited in a line: which one, and its text so far
+  @state() private _editing: string | null = null;
+  @state() private _editName = "";
 
   private get _t() {
     return translator(this.hass.language);
   }
+
+  private _focused = false;
 
   private get _managedPages(): Page[] {
     return this.pages
@@ -248,6 +253,72 @@ export class ObjectDetails extends LitElement {
     );
   }
 
+  private _startEditing(key: string, name: string): void {
+    this._editing = key;
+    this._editName = name;
+  }
+
+  /** Save the name; an empty one keeps the old name, as a value on a page needs one. */
+  private _saveName(page: Page, row: Row): void {
+    const name = this._editName.trim();
+    this._editing = null;
+    if (name) {
+      void this._edit(page, (objects) =>
+        objects.map((obj) =>
+          sameObject(obj, row.objects[0]) ? { ...obj, description: name } : obj,
+        ),
+      );
+    }
+  }
+
+  private _renderName(page: Page, row: Row, name: string) {
+    const t = this._t;
+    const key = `${page.id}/${row.id}`;
+    if (this._editing !== key) {
+      return html`<button
+        class="name"
+        title=${t("details.edit_name", { name })}
+        aria-label=${t("details.edit_name", { name })}
+        @click=${() => this._startEditing(key, name)}
+      >
+        ${name}
+      </button>`;
+    }
+    return html`<input
+      class="name-input"
+      type="text"
+      aria-label=${t("details.edit_name", { name })}
+      .value=${this._editName}
+      @input=${(event: Event) => {
+        this._editName = (event.target as HTMLInputElement).value;
+      }}
+      @keydown=${(event: KeyboardEvent) => {
+        if (event.key === "Enter") {
+          (event.target as HTMLInputElement).blur();
+        } else if (event.key === "Escape") {
+          // nothing is left to save when the field loses the focus by going away
+          this._editing = null;
+        }
+      }}
+      @blur=${() => {
+        if (this._editing === key) {
+          this._saveName(page, row);
+        }
+      }}
+    />`;
+  }
+
+  protected override updated(): void {
+    const input = this.renderRoot.querySelector<HTMLInputElement>(".name-input");
+    if (input && !this._focused) {
+      input.focus();
+      input.select();
+      this._focused = true;
+    } else if (!input) {
+      this._focused = false;
+    }
+  }
+
   private async _createPage(row: Row): Promise<void> {
     this._error = "";
     try {
@@ -279,6 +350,9 @@ export class ObjectDetails extends LitElement {
           ? html`<span class="chip">${t("details.partly")}</span>`
           : nothing}
       </span>
+      ${row.objects.length === 1
+        ? this._renderName(page, row, linked[0].description)
+        : html`<span class="spacer"></span>`}
       ${row.changeable
         ? html`<label class="check small" title=${t("details.writable_hint")}>
             <input
@@ -606,9 +680,34 @@ export class ObjectDetails extends LitElement {
         font-size: 0.875rem;
       }
       .page-title {
-        flex: 1 1 auto;
+        flex: 0 1 auto;
         min-width: 0;
         overflow-wrap: anywhere;
+      }
+      button.name {
+        flex: 1 1 0;
+        min-width: 60px;
+        min-height: 28px;
+        padding: 0 6px;
+        border: 0;
+        text-align: left;
+        color: var(--secondary-text-color);
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+      }
+      button.name:hover {
+        color: var(--primary-color);
+      }
+      .link .name-input {
+        flex: 1 1 0;
+        min-width: 60px;
+        min-height: 20px;
+        padding: 2px 6px;
+        font-size: 0.875rem;
+      }
+      .spacer {
+        flex: 1;
       }
       .link label.check {
         min-height: 0;

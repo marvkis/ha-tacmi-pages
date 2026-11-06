@@ -174,6 +174,7 @@ component symlinked in, plus a fake C.M.I. See `../ha-dev/README.md`. Restart HA
   Other x2 devices are untested. Whether the version page changes with every relevant reconfiguration is unverified.
 - The bus objects are confirmed on the test controller, except the value of a CAN analog input (`2250`): without a partner
   on the bus it renders empty. It is confirmed by a page of a real system.
+- Changing a day and a time of a time program through their entities was verified on a real C.M.I.
 - Every value the parser finds on the pages of all function types was compared with an API page on a real C.M.I. Their numbers
   are kept in `tests/test_menu.py` (from `tests/fixtures/function_pages.json.gz`), so that nothing drops out unseen. Values without
   an address in the menu (e.g. total counters) cannot be exported, and the buttons of functions are not offered.

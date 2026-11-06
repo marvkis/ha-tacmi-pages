@@ -108,6 +108,23 @@ export class PagesView extends LitElement {
     }
   }
 
+  /** Stay in the app, except when the browser is asked to open a new tab or window. */
+  private _openInApp(event: MouseEvent): void {
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.button !== 0) {
+      return;
+    }
+    event.preventDefault();
+    const link = event.currentTarget as HTMLAnchorElement;
+    history.pushState(null, "", link.getAttribute("href"));
+    window.dispatchEvent(
+      new CustomEvent("location-changed", {
+        bubbles: true,
+        composed: true,
+        detail: { replace: false },
+      }),
+    );
+  }
+
   private _objectLabel(obj: PageObject): string {
     const t = this._t;
     const objectClass = t(`class.${obj.object_class}` as TextKey);
@@ -231,6 +248,15 @@ export class PagesView extends LitElement {
         ${page.draft && page.page_id !== null
           ? html`<span class="chip warning">${t("pages.draft")}</span>`
           : nothing}
+        <span class="spacer"></span>
+        ${page.device_id
+          ? html`<a
+              class="device-link"
+              href="/config/devices/device/${page.device_id}"
+              @click=${this._openInApp}
+              >${t("pages.device")}</a
+            >`
+          : nothing}
       </div>
       ${page.managed
         ? this._renderManaged(entryId, page)
@@ -269,6 +295,10 @@ export class PagesView extends LitElement {
   static override styles = [
     sharedStyles,
     css`
+      .device-link {
+        color: var(--primary-color);
+        font-size: 0.875rem;
+      }
       .cmi + .cmi {
         margin-top: 32px;
       }
