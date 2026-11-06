@@ -16,6 +16,7 @@ from homeassistant.config_entries import (
     ConfigFlow,
     ConfigFlowResult,
     ConfigSubentryFlow,
+    OptionsFlow,
     SubentryFlowResult,
 )
 from homeassistant.const import (
@@ -40,7 +41,9 @@ from .api import CmiAuthError, CmiClient, CmiConnectionError
 from .const import (
     CONF_MANAGED,
     CONF_PAGE_ID,
+    CONF_USE_HELPER_PAGE,
     DEFAULT_SCAN_INTERVAL,
+    DEFAULT_USE_HELPER_PAGE,
     DOMAIN,
     MAX_PAGE_ID,
     MAX_SCAN_INTERVAL,
@@ -162,6 +165,12 @@ class CmiConfigFlow(ConfigFlow, domain=DOMAIN):
         """Return the supported subentry types."""
         return {SUBENTRY_TYPE_PAGE: PageSubentryFlow}
 
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry: ConfigEntry) -> OptionsFlow:
+        """Return the options of a C.M.I."""
+        return CmiOptionsFlow()
+
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Connect to a C.M.I."""
         errors: dict[str, str] = {}
@@ -241,6 +250,29 @@ class CmiConfigFlow(ConfigFlow, domain=DOMAIN):
             step_id="reconfigure",
             data_schema=self.add_suggested_values_to_schema(USER_SCHEMA, user_input or entry.data),
             errors=errors,
+        )
+
+
+class CmiOptionsFlow(OptionsFlow):
+    """Options of a C.M.I."""
+
+    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Choose whether the panel may use a helper page."""
+        if user_input is not None:
+            # the update listener of the entry reloads it
+            return self.async_create_entry(data=user_input)
+        return self.async_show_form(
+            step_id="init",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(
+                        CONF_USE_HELPER_PAGE,
+                        default=self.config_entry.options.get(
+                            CONF_USE_HELPER_PAGE, DEFAULT_USE_HELPER_PAGE
+                        ),
+                    ): bool,
+                }
+            ),
         )
 
 

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from types import MappingProxyType
 from typing import Any
 
@@ -31,10 +31,13 @@ from .const import (
     SUBENTRY_TYPE_PAGE,
 )
 from .menu import parse_sd_listing
-from .page_builder import build_page, has_managed_marker
+from .page_builder import build_page, build_value_page, has_managed_marker
 from .parser import parse_page
 
 _LOGGER = logging.getLogger(__name__)
+
+# reading time grows with the values on a page, and this keeps one request well below the timeout
+_HELPER_PAGE_VALUES = 100
 
 # the answers of the C.M.I. for a value it cannot deliver
 _ERROR_VALUES = ("Nodes-error", "No data found", "keine Daten gefunden")
@@ -227,6 +230,33 @@ class PagePublisher:
         if self._entry.state is ConfigEntryState.SETUP_RETRY:
             self._hass.config_entries.async_schedule_reload(self._entry.entry_id)
         return {"id": subentry.subentry_id, "page_id": page_id, "warnings": warnings}
+
+    async def async_read_values(self, addresses: Mapping[str, str]) -> dict[str, str]:
+        """Read many addresses at once through a short-lived page, the text values of them.
+
+        It takes a free ID and is deleted right after, whatever happens in between.
+        """
+        async with self._lock:
+            client = self._client
+            files = parse_sd_listing(await client.async_list_schematic_files(), SCHEMATIC_DIRECTORY)
+            page_id = self._free_page_id(files)
+            names = list(addresses)
+            result: dict[str, str] = {}
+            try:
+                for start in range(0, len(names), _HELPER_PAGE_VALUES):
+                    part = {
+                        name: addresses[name] for name in names[start : start + _HELPER_PAGE_VALUES]
+                    }
+                    await client.async_upload_page(page_id, build_value_page(part))
+                    for entry in parse_page(await client.async_get_page(page_id)):
+                        if isinstance(entry.value, str) and entry.value:
+                            result[entry.short_name] = entry.value
+            finally:
+                try:
+                    await client.async_delete_page(page_id)
+                except CmiError as err:
+                    _LOGGER.warning("Could not delete helper page %s: %s", page_id, err)
+            return result
 
     def _free_page_id(self, files: Iterable[str]) -> int:
         """Return the highest free ID; IDs of the TA-Designer start at the other end."""

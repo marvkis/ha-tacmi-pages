@@ -89,5 +89,19 @@
         "reconfigure_successful": "Die API-Seite wurde aktualisiert."
       }
     }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "C.M.I.-Optionen",
+        "description": "Optionen dieser C.M.I.",
+        "data": {
+          "use_helper_page": "Hilfs-Page zum schnellen Einlesen verwenden"
+        },
+        "data_description": {
+          "use_helper_page": "Das Panel liest den Typ aller Funktionen auf einmal über eine kurzlebige Page auf der SD-Karte der C.M.I.: Aus etwa einer Minute werden bei vielen Funktionen wenige Sekunden. Das passiert nur beim ersten Einlesen eines Geräts oder nach einer Konfigurationsänderung, und die Page wird sofort wieder gelöscht. Ohne sie wird beim Durchsehen nichts auf die SD-Karte geschrieben."
+        }
+      }
+    }
   }
 }

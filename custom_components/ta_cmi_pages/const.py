@@ -7,6 +7,9 @@ from homeassistant.const import Platform
 DOMAIN = "ta_cmi_pages"
 
 CONF_PAGE_ID = "page_id"
+# option of a C.M.I.: a short-lived page on its SD card makes reading much faster
+CONF_USE_HELPER_PAGE = "use_helper_page"
+DEFAULT_USE_HELPER_PAGE = True
 
 # config subentry type: one API page of a C.M.I.
 SUBENTRY_TYPE_PAGE = "page"

@@ -42,7 +42,7 @@ custom_components/ta_cmi_pages/
   menu.py           pure: device menu and SD listing parsers - NO Home Assistant imports
   page_builder.py   pure: CGI source of a generated page - NO Home Assistant imports
   catalog.py        device tree and cache of the panel, panel store (cache, drafts, passwords)
-  publisher.py      drafts, page ID allocation, publish and delete of generated pages
+  publisher.py      drafts, page ID allocation, publish and delete of generated pages, helper page
   websocket_api.py  commands of the panel, admin only
   panel.py          registration of the sidebar panel
   frontend/         checked-in bundle of the panel, built from ../../frontend
@@ -84,6 +84,8 @@ tests/
   (`addressing.function_data_point`). Menu texts come in the language of the device, so parsers must not depend on them. Values are
   never cached, the structure is. A generated page is a subentry with `managed: true` and `objects`; its drafts stay in
   the panel store, because a subentry change reloads the entry. The addresses are always derived on the server.
+- Browsing writes to the SD card only through the helper page (`publisher.async_read_values`), which takes a free ID, is deleted
+  right after and can be turned off by the option `use_helper_page`. Keep it the only such case.
 - **Publishing must never overwrite a page without `page_builder.MANAGED_MARKER`**: the C.M.I. overwrites without asking.
 - C.M.I. limits found on real hardware: a line of a page must stay below 120 bytes or the web server drops the connection
   (`page_builder.MAX_LINE_BYTES`); an upload needs a complete body, a streamed `aiohttp.FormData` hangs; a wrong menu

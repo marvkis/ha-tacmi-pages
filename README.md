@@ -109,7 +109,8 @@ Good to know:
 - **Your pages are safe.** A page without the marker of a generated page, such as a page from the TA-Designer, is
   never overwritten and is read-only in the panel. Generated pages take the highest free page ID, starting at 1024.
 - **Reading a controller is slow**, so the structure of a device is cached in Home Assistant, and only what you open
-  is read. The cache is dropped when the version page of the device changes (firmware, function data). Changes made
+  is read. Lists show their last known state right away and update when the current values arrive. The list of functions
+  shows no values, so it stays until you read the device again; a function renamed on the controller appears then. The cache is dropped when the version page of the device changes (firmware, function data). Changes made
   directly on the controller may go unnoticed: use **Read device again** on the device, or **Read again** on an object.
   Renaming an object is detected when its list is opened.
 - **Optional passwords per device:** the inputs and parameters of a function need the Fachmann or Experte password of
@@ -124,6 +125,12 @@ Good to know:
 - **Entity IDs are stable.** Renaming a value or the object on the controller keeps the entity. Removing a value
   from a page removes its entity at the next publish, and so does changing **Changeable**, because that changes the
   entity type.
+- **Unpublished changes** show as a number next to the **API pages** tab, and **Publish** next to it publishes all of them
+  from wherever you are.
+- **Helper page:** to name many functions, the panel reads all their types at once through a short-lived page on the SD card
+  of the C.M.I., deleted right after: seconds instead of about a minute with many functions. This happens only when a device
+  is first read or its configuration changed. Turn it off in the options of the C.M.I. on its integration card if nothing should
+  be written to the SD card while browsing; the types are then read one by one, faster with a stored password.
 - Only objects in use are listed, and reading a list with 64 entries takes a few seconds. If the C.M.I. cannot deliver a
   value, Publish names it.
 - Deleting a generated page through the integration card leaves its file on the SD card. Delete it in the panel to

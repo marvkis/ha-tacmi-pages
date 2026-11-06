@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import logging
 import time
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -19,6 +20,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.storage import Store
 
 from .addressing import (
+    FUNCTION_GENERAL_PAGE,
     FUNCTION_SECTION_PAGES,
     FUNCTION_SUB_PREFIX,
     FUNCTION_TYPE_INDEX,
@@ -279,49 +281,107 @@ class Catalog:
                 continue
             if names.get(str(row.number), row.name) != row.name:
                 summaries.pop(f"{cls.key}:{row.number}", None)
-                cache.get("function_changeable", {}).pop(str(row.number), None)
-                cache.get("function_types", {}).pop(str(row.number), None)
             names[str(row.number)] = row.name
         self._storage.async_schedule_save()
         return rows
 
-    async def async_get_objects(self, node: int, class_key: str) -> list[dict[str, Any]]:
-        """Return the used objects of a class with their current values."""
+    async def async_get_objects(
+        self, node: int, class_key: str, *, cached: bool = False
+    ) -> list[dict[str, Any]] | None:
+        """Return the used objects of a class with their values; or the last known, if any."""
         cls = _class_with_objects(class_key)
-        rows = await self._async_read_list(node, cls)
+        cache = self._node_cache(node).setdefault("objects", {})
+        if cached:
+            return cache.get(class_key)
         if cls.has_dynamic_points:
-            # a function shows no value and only existing ones are listed
-            return [
+            return await self._async_function_rows(node)
+        rows = await self._async_read_list(node, cls)
+        objects = [
+            {"instance": row.number, "name": row.name, "values": row.values, "pair": row.is_pair}
+            for row in rows
+            if row.number is not None and row.used
+        ]
+        cache[class_key] = objects
+        self._storage.async_schedule_save()
+        return objects
+
+    async def _async_function_rows(self, node: int) -> list[dict[str, Any]]:
+        """Return the functions; the list shows no values, so it is kept until refreshed."""
+        cache = self._node_cache(node).setdefault("objects", {})
+        stored = cache.get("function")
+        if stored is None:
+            cls = OBJECT_CLASSES["function"]
+            rows = await self._async_read_list(node, cls)
+            stored = [
                 {
                     "instance": row.number,
                     "name": row.name,
                     "values": [],
                     "pair": False,
                     "unnamed": row.name == FUNCTION_UNNAMED,
-                    "function_type": self._cached_function_type(node, row.number),
                 }
                 for row in rows
                 if row.number is not None
             ]
-        return [
-            {"instance": row.number, "name": row.name, "values": row.values, "pair": row.is_pair}
-            for row in rows
-            if row.number is not None and row.used
-        ]
+            cache["function"] = stored
+            self._storage.async_schedule_save()
+        types = self._node_cache(node).get("function_types", {})
+        return [{**row, "function_type": types.get(str(row["instance"]))} for row in stored]
 
     def _cached_function_type(self, node: int, instance: int) -> str | None:
         return self._node_cache(node).get("function_types", {}).get(str(instance))
 
+    def _store_function_type(self, node: int, instance: int, function_type: str) -> None:
+        self._node_cache(node).setdefault("function_types", {})[str(instance)] = function_type
+        self._storage.async_schedule_save()
+
     async def async_get_function_type(self, node: int, instance: int) -> str | None:
-        """Return the type of a function; its form is slow to read, so it is kept."""
+        """Return the type of a function, which is kept as it is slow to read."""
         cached = self._cached_function_type(node, instance)
         if cached is not None:
             return cached
-        function_type = await self._async_changer_current(node, instance, FUNCTION_TYPE_INDEX)
+        function_type = await self._async_read_function_type(node, instance)
         if function_type is not None:
-            self._node_cache(node).setdefault("function_types", {})[str(instance)] = function_type
-            self._storage.async_schedule_save()
+            self._store_function_type(node, instance, function_type)
         return function_type
+
+    async def _async_read_function_type(self, node: int, instance: int) -> str | None:
+        """Read a type from the general page if a password allows it, a few times faster."""
+        if self._level(node) > 0:
+            try:
+                rows = parse_detail_page(
+                    await self._async_menu_page(
+                        node, page_code(node, instance - 1, FUNCTION_GENERAL_PAGE)
+                    )
+                )
+            except CmiLoginRequired:
+                _LOGGER.debug("No access to the general page of function %s", instance)
+            else:
+                if rows:
+                    return rows[0].value
+        return await self._async_changer_current(node, instance, FUNCTION_TYPE_INDEX)
+
+    async def async_load_function_types(
+        self,
+        node: int,
+        read_values: Callable[[Mapping[str, str]], Awaitable[dict[str, str]]] | None,
+    ) -> dict[str, str]:
+        """Read the types of all functions at once if allowed; return all that are known."""
+        rows = await self._async_function_rows(node)
+        missing = [row["instance"] for row in rows if not row["function_type"]]
+        if missing and read_values is not None:
+            addresses = {
+                f"f{instance}": page_address(node, instance, FUNCTION_TYPE_INDEX)
+                for instance in missing
+            }
+            try:
+                values = await read_values(addresses)
+            except CmiError as err:
+                _LOGGER.debug("Reading function types through a helper page failed: %s", err)
+            else:
+                for name, value in values.items():
+                    self._store_function_type(node, int(name[1:]), value)
+        return dict(self._node_cache(node).get("function_types", {}))
 
     async def async_get_function_links(self, node: int, instance: int) -> list[dict[str, str]]:
         """Return the further pages of the parameters of a function, from the cache if possible."""
@@ -362,14 +422,14 @@ class Catalog:
         changeable = await self._async_changeable_points(
             node, instance, section, [value.point for value in values], refresh=refresh
         )
-        rows = await self._async_live_rows(node, OBJECT_CLASSES["function"])
-        row = next((r for r in rows if r.number == instance), None)
+        rows = await self._async_function_rows(node)
+        row = next((r for r in rows if r["instance"] == instance), None)
         if row is None:
             raise CmiItemNotFound(f"function {instance} of node {node}")
         function_type = await self.async_get_function_type(node, instance)
         return {
             "instance": instance,
-            "name": function_type if row.name == FUNCTION_UNNAMED and function_type else row.name,
+            "name": function_type if row["unnamed"] and function_type else row["name"],
             "pair": False,
             "fields": {"function_type": function_type},
             "settings": [],

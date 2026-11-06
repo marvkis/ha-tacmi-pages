@@ -3,6 +3,9 @@
 const en = {
   "tab.devices": "Devices",
   "tab.pages": "API pages",
+  "header.publish": "Publish",
+  "header.published": "{count} page(s) published.",
+  "header.dismiss": "Dismiss",
   "common.loading": "Loading…",
   "common.refresh": "Read again",
   "common.none": "None",
@@ -133,6 +136,9 @@ export type TextKey = keyof typeof en;
 const de: Record<TextKey, string> = {
   "tab.devices": "Geräte",
   "tab.pages": "API-Pages",
+  "header.publish": "Veröffentlichen",
+  "header.published": "{count} Page(s) veröffentlicht.",
+  "header.dismiss": "Schließen",
   "common.loading": "Wird geladen…",
   "common.refresh": "Neu einlesen",
   "common.none": "Keine",

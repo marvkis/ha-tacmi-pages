@@ -1,7 +1,7 @@
 import { LitElement, css, html, nothing } from "lit";
 import { property, query, state } from "lit/decorators.js";
 
-import { listCmis, type Cmi, type Hass, type Page } from "./api";
+import { listCmis, workingCopy, type Cmi, type Hass, type Page } from "./api";
 import "./item-details";
 import { errorText, translator } from "./localize";
 import { PageStore } from "./page-store";
@@ -11,6 +11,11 @@ import "./tree-view";
 import type { Selection, TreeView } from "./tree-view";
 
 type Tab = "devices" | "pages";
+
+interface PublishOutcome {
+  count: number;
+  messages: { text: string; error: boolean }[];
+}
 
 /** The sidebar panel of the integration. */
 class TaCmiPanel extends LitElement {
@@ -22,6 +27,8 @@ class TaCmiPanel extends LitElement {
   @state() private _pages: Record<string, Page[]> = {};
   @state() private _selection: Selection | null = null;
   @state() private _error = "";
+  @state() private _publishing = false;
+  @state() private _published: PublishOutcome | null = null;
 
   @query("ta-cmi-tree-view") private _tree?: TreeView;
 
@@ -47,6 +54,72 @@ class TaCmiPanel extends LitElement {
     } catch (err) {
       this._error = errorText(this._t, err);
     }
+  }
+
+  /** The pages with something to publish: an empty new page has nothing to publish yet. */
+  private get _pending(): { entryId: string; page: Page }[] {
+    return Object.entries(this._pages).flatMap(([entryId, pages]) =>
+      pages
+        .filter(
+          (page) =>
+            page.draft && (page.page_id !== null || page.draft.objects.length),
+        )
+        .map((page) => ({ entryId, page })),
+    );
+  }
+
+  private async _publishAll(): Promise<void> {
+    const t = this._t;
+    this._publishing = true;
+    this._published = null;
+    const outcome: PublishOutcome = { count: 0, messages: [] };
+    for (const { entryId, page } of this._pending) {
+      const title = workingCopy(page).title;
+      try {
+        const result = await this._store.publish(entryId, page.id);
+        outcome.count += 1;
+        if (result.warnings.length) {
+          outcome.messages.push({
+            text: `${title}: ${t("pages.warnings", { keys: result.warnings.join(", ") })}`,
+            error: true,
+          });
+        }
+      } catch (err) {
+        outcome.messages.push({
+          text: `${title}: ${errorText(t, err)}`,
+          error: true,
+        });
+      }
+    }
+    this._published = outcome;
+    this._publishing = false;
+  }
+
+  private _renderPublished() {
+    const published = this._published;
+    if (!published) {
+      return nothing;
+    }
+    const t = this._t;
+    return html`<div class="published" role="status">
+      <div>
+        ${published.count
+          ? html`<div class="notice">
+              ${t("header.published", { count: published.count })}
+            </div>`
+          : nothing}
+        ${published.messages.map(
+          (message) => html`<div class="error">${message.text}</div>`,
+        )}
+      </div>
+      <button
+        @click=${() => {
+          this._published = null;
+        }}
+      >
+        ${t("header.dismiss")}
+      </button>
+    </div>`;
   }
 
   private _nodeRefreshed(event: CustomEvent<{ entryId: string; node: number }>) {
@@ -86,15 +159,15 @@ class TaCmiPanel extends LitElement {
     if (!this._cmis.length) {
       return html`<p class="muted">${t("cmi.empty")}</p>`;
     }
-    if (this._tab === "pages") {
-      return html`<ta-cmi-pages-view
+    // both stay in place, so that switching keeps what is open and selected in the tree
+    return html`<ta-cmi-pages-view
+        ?hidden=${this._tab !== "pages"}
         .hass=${this.hass}
         .cmis=${this._cmis}
         .pages=${this._pages}
         .store=${this._store}
-      ></ta-cmi-pages-view>`;
-    }
-    return html`<div class="columns">
+      ></ta-cmi-pages-view>
+      <div class="columns" ?hidden=${this._tab !== "devices"}>
       <div class="card tree">
         <ta-cmi-tree-view
           .hass=${this.hass}
@@ -109,28 +182,48 @@ class TaCmiPanel extends LitElement {
     </div>`;
   }
 
-  private _renderTab(tab: Tab) {
+  private _renderTab(tab: Tab, count = 0, names = "") {
     return html`<button
       role="tab"
       class="tab ${this._tab === tab ? "active" : ""}"
       aria-selected=${this._tab === tab ? "true" : "false"}
+      title=${names}
       @click=${() => {
         this._tab = tab;
       }}
     >
       ${this._t(`tab.${tab}`)}
+      ${count ? html`<span class="count">${count}</span>` : nothing}
     </button>`;
   }
 
   protected override render() {
+    const pending = this._pending;
+    const names = pending.map(({ page }) => workingCopy(page).title).join(", ");
     return html`
       <header>
         <ha-menu-button .hass=${this.hass} .narrow=${this.narrow}></ha-menu-button>
         <h1>TA C.M.I.</h1>
-        <nav role="tablist">${this._renderTab("devices")}${this._renderTab("pages")}</nav>
+        <nav role="tablist">
+          ${this._renderTab("devices")}
+          ${this._renderTab("pages", pending.length, names)}
+        </nav>
+        <span class="spacer"></span>
+        ${pending.length
+          ? html`<button
+              class="publish"
+              title=${names}
+              ?disabled=${this._publishing}
+              @click=${this._publishAll}
+            >
+              ${this._publishing ? this._t("common.loading") : this._t("header.publish")}
+              (${pending.length})
+            </button>`
+          : nothing}
       </header>
       <main>
         ${this._error ? html`<div class="error">${this._error}</div>` : nothing}
+        ${this._renderPublished()}
         ${this._renderContent()}
       </main>
     `;
@@ -178,6 +271,35 @@ class TaCmiPanel extends LitElement {
       .tab.active {
         border-bottom-color: currentColor;
         opacity: 1;
+      }
+      .count {
+        display: inline-block;
+        min-width: 1.2em;
+        margin-left: 4px;
+        padding: 0 4px;
+        border-radius: 10px;
+        font-size: 0.75rem;
+        text-align: center;
+        color: var(--text-primary-color, #fff);
+        background: var(--warning-color, #ff9800);
+      }
+      .publish {
+        color: inherit;
+        border-color: currentColor;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      .published {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 8px;
+        margin-bottom: 12px;
+      }
+      .published .notice,
+      .published .error {
+        margin: 2px 0;
       }
       main {
         padding: 16px;

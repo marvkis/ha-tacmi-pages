@@ -10,6 +10,7 @@ import aiohttp
 import pytest
 from homeassistant.config_entries import ConfigEntryState, ConfigSubentryData
 from homeassistant.core import HomeAssistant
+from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 from pytest_homeassistant_custom_component.test_util.aiohttp import (
@@ -134,6 +135,7 @@ class FakeCmi:
         self.files = {"1.CGI": b"t <div>hk1 Designer: \r\nc o c 10020500A91\r\nt </div>\r\n."}
         self.version = _version()
         self.upload_fails = False
+        self.uploads = 0
         self.transfer_status = "100#Data upload was successful!"
         self.page_get_fails = False
         self.type_reads = 0
@@ -145,6 +147,7 @@ class FakeCmi:
             "2D01": "60.0 °C",
             "2B05": "ON",
             "2811": "Normal",
+            "2800": "Mischerregelung",
             "2848": "05:30",
             "286B": "23:00",
         }
@@ -192,6 +195,13 @@ class FakeCmi:
             return self._response(url, FUNCTION_INPUTS if logged_in else LOGIN)
         if code == "0a005c05":
             return self._response(url, FUNCTION_PARAMETERS if logged_in else LOGIN)
+        if code == "0a005c01":
+            general = (
+                '<div class="HEADLINE">Funktion 1</div><div class="SUBHEADLINE">Typ</div>'
+                '<div class="VALUE"><div class="VALUE_C_FULL" adresse="10048000a87">Schaltuhr'
+                "</div></div>"
+            )
+            return self._response(url, general if logged_in else LOGIN)
         if code == "0a005c11":
             return self._response(url, FUNCTION_SCHEDULE if logged_in else LOGIN)
         return self._response(url, pages.get(code, LOGIN))
@@ -246,6 +256,7 @@ class FakeCmi:
             raise aiohttp.ClientError("upload failed")
         # the web server of the C.M.I. only handles a complete body, it hangs on a stream
         assert isinstance(data, bytes)
+        self.uploads += 1
         head, _, rest = data.partition(b"\r\n\r\n")
         name = re.search(rb'filename="([^"]+)"', head).group(1).decode()
         boundary = head.split(b"\r\n", 1)[0]
@@ -462,6 +473,94 @@ async def test_functions_are_listed_without_the_entry_for_a_new_one(ws: Any) -> 
         (1, "-----", True, None),
         (2, "Heizkreis", False, None),
     ]
+
+
+async def test_function_list_is_kept_until_refreshed(ws: Any, aioclient_mock: Any) -> None:
+    await ws("get_objects", node=10, group="function")
+    menus = _requests(aioclient_mock, "/devpagex.cgi")
+    await ws("get_objects", node=10, group="function")
+    assert _requests(aioclient_mock, "/devpagex.cgi") == menus
+    await ws("refresh", node=10)
+    await ws("get_objects", node=10, group="function")
+    assert _requests(aioclient_mock, "/devpagex.cgi") == menus + 1
+
+
+async def test_last_known_objects_are_available(ws: Any) -> None:
+    assert (await ws("get_objects", node=10, group="input", cached=True))["result"] is None
+    live = (await ws("get_objects", node=10, group="input"))["result"]
+    assert (await ws("get_objects", node=10, group="input", cached=True))["result"] == live
+
+
+async def test_helper_page_reads_all_types_and_is_deleted(ws: Any, fake_cmi: FakeCmi) -> None:
+    before = dict(fake_cmi.files)
+    types = (await ws("get_function_types", node=10))["result"]
+    assert types == {"1": "Mischerregelung", "2": "Mischerregelung"}
+    assert fake_cmi.uploads == 1
+    assert fake_cmi.type_reads == 0
+    assert fake_cmi.files == before
+    # known types need no further page
+    assert (await ws("get_function_types", node=10))["result"] == types
+    assert fake_cmi.uploads == 1
+
+
+async def test_helper_page_is_deleted_after_an_error_and_types_are_read_singly(
+    ws: Any, fake_cmi: FakeCmi
+) -> None:
+    before = dict(fake_cmi.files)
+    fake_cmi.page_get_fails = True
+    response = await ws("get_function_types", node=10)
+    assert response["result"] == {}
+    assert fake_cmi.files == before
+    fake_cmi.page_get_fails = False
+    assert (await ws("get_function_type", node=10, instance=1))["result"] == "Mischerregelung"
+    assert fake_cmi.type_reads == 1
+
+
+async def test_helper_page_never_takes_a_used_id(ws: Any, fake_cmi: FakeCmi) -> None:
+    fake_cmi.files[f"{MAX_PAGE_ID}.CGI"] = (
+        b"t <div>foreign x: \r\nc o c 10020500A87\r\nt </div>\r\n."
+    )
+    foreign = fake_cmi.files[f"{MAX_PAGE_ID}.CGI"]
+    assert (await ws("get_function_types", node=10))["success"]
+    assert fake_cmi.files[f"{MAX_PAGE_ID}.CGI"] == foreign
+
+
+async def test_option_keeps_the_panel_off_the_sd_card(
+    hass: HomeAssistant, ws: Any, fake_cmi: FakeCmi, entry: MockConfigEntry
+) -> None:
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert result["type"] is FlowResultType.FORM
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"use_helper_page": False}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    assert entry.options["use_helper_page"] is False
+
+    assert (await ws("get_function_types", node=10))["result"] == {}
+    assert fake_cmi.uploads == 0
+
+
+async def test_type_comes_from_the_general_page_with_a_password(ws: Any, fake_cmi: FakeCmi) -> None:
+    assert (await ws("set_credentials", node=10, level="experte", password="128"))["success"]
+    assert (await ws("get_function_type", node=10, instance=1))["result"] == "Schaltuhr"
+    assert fake_cmi.type_reads == 0
+
+
+async def test_several_drafts_can_be_published_right_after_each_other(
+    hass: HomeAssistant, ws: Any, fake_cmi: FakeCmi, entry: MockConfigEntry
+) -> None:
+    first = await _draft(ws, [INPUT_VALUE])
+    second = await _draft(ws, [OUTPUT_MODE])
+    empty = await _draft(ws, [])
+    assert (await ws("publish_page", page=first))["success"]
+    assert (await ws("publish_page", page=second))["success"]
+    assert (await ws("publish_page", page=empty))["error"]["code"] == "no_objects"
+    await hass.async_block_till_done()
+    assert entry.state is ConfigEntryState.LOADED
+    assert {first, second} <= set(entry.subentries)
+    assert f"{MAX_PAGE_ID}.CGI" in fake_cmi.files
+    assert f"{MAX_PAGE_ID - 1}.CGI" in fake_cmi.files
 
 
 async def test_function_type_is_read_once(ws: Any, fake_cmi: FakeCmi) -> None:

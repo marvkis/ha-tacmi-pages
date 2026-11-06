@@ -6,7 +6,7 @@ Pure module without Home Assistant imports.
 from __future__ import annotations
 
 import html
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 
 from .addressing import PageObject
 
@@ -56,6 +56,20 @@ def build_page(objects: Iterable[PageObject]) -> bytes:
             f't <div id="pos{position}"{changeable}>',
             f"{_NAME_PREFIX}{obj.key} {description}{_NAME_SUFFIX}",
             f"c o c {obj.read_address}",
+            "t </div>",
+        ]
+    lines.append(".")
+    return "\r\n".join(lines).encode()
+
+
+def build_value_page(addresses: Mapping[str, str]) -> bytes:
+    """Return the source of a page that only serves to read these addresses by name once."""
+    lines = [f"t <!-- {MANAGED_MARKER} -->"]
+    for position, (name, address) in enumerate(addresses.items()):
+        lines += [
+            f't <div id="pos{position}">',
+            f"{_NAME_PREFIX}{name} x{_NAME_SUFFIX}",
+            f"c o c {address}",
             "t </div>",
         ]
     lines.append(".")

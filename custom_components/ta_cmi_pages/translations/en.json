@@ -89,5 +89,19 @@
         "reconfigure_successful": "The API page was updated."
       }
     }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "C.M.I. options",
+        "description": "Options of this C.M.I.",
+        "data": {
+          "use_helper_page": "Use a helper page for fast reading"
+        },
+        "data_description": {
+          "use_helper_page": "The panel reads the type of all functions at once through a short-lived page on the SD card of the C.M.I.: about a minute becomes a few seconds with many functions. This happens only when a device is first read or its configuration changed, and the page is deleted right after. Without it, nothing is written to the SD card while browsing."
+        }
+      }
+    }
   }
 }

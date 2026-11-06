@@ -23,7 +23,13 @@ from .catalog import (
     CmiLoginRequired,
     PanelStorage,
 )
-from .const import DOMAIN, MAX_SCAN_INTERVAL, MIN_SCAN_INTERVAL
+from .const import (
+    CONF_USE_HELPER_PAGE,
+    DEFAULT_USE_HELPER_PAGE,
+    DOMAIN,
+    MAX_SCAN_INTERVAL,
+    MIN_SCAN_INTERVAL,
+)
 from .publisher import PagePublisher, PublishError
 
 
@@ -128,9 +134,16 @@ async def _ws_get_groups(hass: HomeAssistant, data: PanelData, msg: dict[str, An
     return await data.catalog.async_get_groups(msg["node"], msg.get("parent"))
 
 
-@_entry_command("get_objects", {vol.Required("node"): int, vol.Required("group"): str})
+@_entry_command(
+    "get_objects",
+    {
+        vol.Required("node"): int,
+        vol.Required("group"): str,
+        vol.Optional("cached", default=False): bool,
+    },
+)
 async def _ws_get_objects(hass: HomeAssistant, data: PanelData, msg: dict[str, Any]) -> Any:
-    return await data.catalog.async_get_objects(msg["node"], msg["group"])
+    return await data.catalog.async_get_objects(msg["node"], msg["group"], cached=msg["cached"])
 
 
 @_entry_command(
@@ -150,6 +163,16 @@ async def _ws_get_details(hass: HomeAssistant, data: PanelData, msg: dict[str, A
         )
     return await data.catalog.async_get_details(
         msg["node"], msg["group"], msg["instance"], refresh=msg["refresh"]
+    )
+
+
+@_entry_command("get_function_types", {vol.Required("node"): int})
+async def _ws_get_function_types(hass: HomeAssistant, data: PanelData, msg: dict[str, Any]) -> Any:
+    entry = hass.config_entries.async_get_entry(msg["entry_id"])
+    assert entry is not None
+    allowed = entry.options.get(CONF_USE_HELPER_PAGE, DEFAULT_USE_HELPER_PAGE)
+    return await data.catalog.async_load_function_types(
+        msg["node"], data.publisher.async_read_values if allowed else None
     )
 
 
@@ -229,6 +252,7 @@ def async_register_commands(hass: HomeAssistant) -> None:
         _ws_get_objects,
         _ws_get_details,
         _ws_get_function_links,
+        _ws_get_function_types,
         _ws_get_function_type,
         _ws_refresh,
         _ws_set_credentials,

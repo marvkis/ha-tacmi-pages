@@ -152,7 +152,17 @@ export const getObjects = (
   entry_id: string,
   node: number,
   group: string,
-) => call<CmiObject[]>(hass, "get_objects", { entry_id, node, group });
+  cached = false,
+) =>
+  call<CmiObject[] | null>(hass, "get_objects", {
+    entry_id,
+    node,
+    group,
+    cached,
+  });
+
+export const getFunctionTypes = (hass: Hass, entry_id: string, node: number) =>
+  call<Record<string, string>>(hass, "get_function_types", { entry_id, node });
 
 export const getDetails = (
   hass: Hass,

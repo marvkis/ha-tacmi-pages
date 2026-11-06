@@ -4,6 +4,7 @@ import { property, state } from "lit/decorators.js";
 import {
   getFunctionLinks,
   getFunctionType,
+  getFunctionTypes,
   getGroups,
   getNodes,
   getObjects,
@@ -131,17 +132,44 @@ export class TreeView extends LitElement {
       }
       return;
     }
-    // the list carries the current values, so it is read every time it opens
-    void this._load(
-      () => getObjects(this.hass, entryId, node, group.key),
-      (branch) => {
-        this._objects = { ...this._objects, [key]: branch };
-      },
-    ).then(() => {
-      if (group.key === FUNCTION_GROUP) {
-        void this._loadFunctionTypes(entryId, node, key);
-      }
-    });
+    void this._loadObjects(entryId, node, group.key, key);
+  }
+
+  private async _loadObjects(
+    entryId: string,
+    node: number,
+    groupKey: string,
+    key: string,
+  ): Promise<void> {
+    const store = (branch: Branch<CmiObject>) => {
+      this._objects = { ...this._objects, [key]: branch };
+    };
+    if (groupKey === FUNCTION_GROUP) {
+      await this._load(
+        async () => (await getObjects(this.hass, entryId, node, groupKey)) ?? [],
+        store,
+      );
+      await this._loadFunctionTypes(entryId, node, key);
+      return;
+    }
+    // a list carries the current values, so it is read every time it opens, which can take
+    // seconds: until then the last known state is shown
+    const known = await getObjects(this.hass, entryId, node, groupKey, true).catch(
+      () => null,
+    );
+    if (known) {
+      store({ loading: false, items: known });
+    }
+    try {
+      const items = await getObjects(this.hass, entryId, node, groupKey);
+      store({ loading: false, items: items ?? [] });
+    } catch (err) {
+      store({
+        loading: false,
+        items: known ?? undefined,
+        error: errorText(this._t, err),
+      });
+    }
   }
 
   /**
@@ -153,32 +181,42 @@ export class TreeView extends LitElement {
     node: number,
     key: string,
   ): Promise<void> {
+    const apply = (types: Record<number, string | null>) => {
+      const branch = this._objects[key];
+      this._objects = {
+        ...this._objects,
+        [key]: {
+          ...branch,
+          loading: false,
+          items: branch?.items?.map((other) =>
+            types[other.instance]
+              ? { ...other, function_type: types[other.instance] }
+              : other,
+          ),
+        },
+      };
+    };
+    const isMissing = (object: CmiObject) => !object.function_type;
+    if ((this._objects[key]?.items ?? []).some(isMissing)) {
+      // all at once where the option of the C.M.I. allows it
+      await getFunctionTypes(this.hass, entryId, node).then(apply, () => undefined);
+    }
     const missing = (this._objects[key]?.items ?? []).filter(
-      (object) => object.unnamed && !object.function_type,
+      (object) => object.unnamed && isMissing(object),
     );
     for (const object of missing) {
       if (!this._open.has(key)) {
         return;
       }
       try {
-        const type = await getFunctionType(
-          this.hass,
-          entryId,
-          node,
-          object.instance,
-        );
-        const branch = this._objects[key];
-        this._objects = {
-          ...this._objects,
-          [key]: {
-            ...branch,
-            items: branch?.items?.map((other) =>
-              other.instance === object.instance
-                ? { ...other, function_type: type }
-                : other,
-            ),
-          },
-        };
+        apply({
+          [object.instance]: await getFunctionType(
+            this.hass,
+            entryId,
+            node,
+            object.instance,
+          ),
+        });
       } catch {
         // the number and the placeholder of the device stay
         return;
