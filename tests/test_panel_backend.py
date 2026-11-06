@@ -25,8 +25,33 @@ MAIN_MENU = (
     '<div class="menubutton" fadresse="0a025800"><div></div><span>Eingänge</span></div>'
     '<div class="menubutton" fadresse="0a035800"><div></div><span>Fixwerte</span></div>'
     '<div class="menubutton" fadresse="0a045800"><div></div><span>Ausgänge</span></div>'
+    '<div class="menubutton" fadresse="0a055800"><div></div><span>Funktionen</span></div>'
     '<div class="menubutton" fadresse="0a075800"><div></div><span>CAN-Bus</span></div>'
     '<div class="menubutton" fadresse="0a0b5800"><div></div><span>Version</span></div>'
+)
+FUNCTION_LIST = (
+    '<div class="HEADLINE">Funktionen</div><div class="BOX BOX_FKT"><div class="bez">1: -----</div>'
+    '<div class="plus" fadresse="0a005c07"></div></div><div class="BOX BOX_FKT"><div class="bez">'
+    '2: Heizkreis</div></div><div class="BOX BOX_FKT" fadresse="0a025c01"><div class="bez">'
+    "Neue Funktion</div></div>"
+)
+FUNCTION_OUTPUTS = (
+    '<div id="INHALT"><div class="HEADLINE">-----</div>'
+    '<div class="VALUE"><div class="VALUE_LINK L2"'
+    ' adresse="1004d000a87">Regelsollwert</div><div class="VALUE_B">60.0 °C</div></div></div>'
+)
+FUNCTION_INPUTS = (
+    '<div id="INHALT"><div class="HEADLINE">-----</div>'
+    '<div class="VALUE"><div class="VALUE_LINK L0"'
+    ' fadresse="0a005c20">Freigabe</div><div class="VALUE_B">ON</div></div><div class="VALUE">'
+    '<div class="VALUE_LINK L0" fadresse="0a005c21">Istwert</div><div class="VALUE_B">17.7 °C</div>'
+    "</div></div>"
+)
+FUNCTION_PARAMETERS = (
+    '<div id="INHALT"><div class="HEADLINE">-----</div>'
+    '<div class="VALUE"><div class="VALUE_B">Modus'
+    '</div><div class="VALUE_C" adresse="10048110a87">Normal</div></div><div class="VALUE">'
+    '<div class="VALUE_B">Sollwert</div><div class="VALUE_NC">60.0 °C</div></div></div>'
 )
 CAN_MENU = (
     '<div class="HEADLINE">CAN-Bus</div><div class="BOX BOX_BUS" fadresse="0a245800">'
@@ -96,11 +121,15 @@ class FakeCmi:
         self.files = {"1.CGI": b"t <div>hk1 Designer: \r\nc o c 10020500A91\r\nt </div>\r\n."}
         self.version = _version()
         self.upload_fails = False
+        self.type_reads = 0
         self.values = {
             "2050": "17.8 °C",
             "20DA": "Auto",
             "2414": "25.0 °C",
             "2250": "7.5 °C",
+            "2D01": "60.0 °C",
+            "2B05": "ON",
+            "2811": "Normal",
         }
 
     def install(self) -> None:
@@ -131,13 +160,20 @@ class FakeCmi:
             "0a0b5800": self.version,
             "0a025800": INPUTS,
             "0a035800": FIXED_VALUES,
+            "0a055800": FUNCTION_LIST,
+            "0a005c07": FUNCTION_OUTPUTS,
             "0a075800": CAN_MENU,
             "0a205800": CAN_INPUTS,
             "0a045800": OUTPUTS,
             "0a005848": COUNTERS,
         }
+        logged_in = cookie == "canremote10=20A75EFAA"
         if code == "0a005805":
-            return self._response(url, SETTINGS if cookie == "canremote10=20A75EFAA" else LOGIN)
+            return self._response(url, SETTINGS if logged_in else LOGIN)
+        if code == "0a005c03":
+            return self._response(url, FUNCTION_INPUTS if logged_in else LOGIN)
+        if code == "0a005c05":
+            return self._response(url, FUNCTION_PARAMETERS if logged_in else LOGIN)
         return self._response(url, pages.get(code, LOGIN))
 
     async def _changer(self, method: str, url: Any, data: Any) -> Any:
@@ -156,6 +192,11 @@ class FakeCmi:
                 '<input type="hidden" id="changeadr" name="changeadrx2" value="1">'
                 '<input id="changeto" type="number" name="changetox2" min="0" value="15.0">'
             )
+        elif address[3:7] == "2800":
+            self.type_reads += 1
+            text = _select("Mischerregelung")
+        elif address[3:7] == "4B04":  # a fixed value; 4B0A comes from a sensor
+            text = _select("ON")
         elif address[3:7] == "2210":
             text = _select("Knoten 21")
         return self._response(url, text)
@@ -292,6 +333,7 @@ async def test_tree_shows_devices_groups_and_used_objects(ws: Any) -> None:
         ("input", "Eingänge", True, False),
         ("fixed_value", "Fixwerte", True, False),
         ("output", "Ausgänge", True, False),
+        ("function", "Funktionen", True, False),
         ("can_bus", "CAN-Bus", True, True),
     ]
     objects = (await ws("get_objects", node=10, group="input"))["result"]
@@ -358,15 +400,95 @@ async def test_fixed_value_summary_and_changeable_value(ws: Any) -> None:
     assert details["points"] == [{"point": "value", "value": "25.0 °C", "changeable": True}]
 
 
-@pytest.mark.parametrize("group", ["function", "can_bus"])
-async def test_entries_without_values_have_no_objects(
-    ws: Any, aioclient_mock: Any, group: str
-) -> None:
+async def test_folder_has_no_objects(ws: Any, aioclient_mock: Any) -> None:
     menus = _requests(aioclient_mock, "/devpagex.cgi")
-    assert (await ws("get_objects", node=10, group=group))["error"]["code"] == "not_found"
-    response = await ws("get_details", node=10, group=group, instance=1)
+    assert (await ws("get_objects", node=10, group="can_bus"))["error"]["code"] == "not_found"
+    response = await ws("get_details", node=10, group="can_bus", instance=1)
     assert response["error"]["code"] == "not_found"
     assert _requests(aioclient_mock, "/devpagex.cgi") == menus
+
+
+async def test_functions_are_listed_without_the_entry_for_a_new_one(ws: Any) -> None:
+    objects = (await ws("get_objects", node=10, group="function"))["result"]
+    assert [(o["instance"], o["name"], o["unnamed"], o["function_type"]) for o in objects] == [
+        (1, "-----", True, None),
+        (2, "Heizkreis", False, None),
+    ]
+
+
+async def test_function_type_is_read_once(ws: Any, fake_cmi: FakeCmi) -> None:
+    assert (await ws("get_function_type", node=10, instance=1))["result"] == "Mischerregelung"
+    assert (await ws("get_function_type", node=10, instance=1))["result"] == "Mischerregelung"
+    assert fake_cmi.type_reads == 1
+    objects = (await ws("get_objects", node=10, group="function"))["result"]
+    assert objects[0]["function_type"] == "Mischerregelung"
+
+
+async def test_function_outputs_need_no_password(ws: Any) -> None:
+    details = (await ws("get_details", node=10, group="function", instance=1, section="outputs"))[
+        "result"
+    ]
+    assert details["name"] == "Mischerregelung"
+    assert details["points"] == [
+        {
+            "point": "o1",
+            "label": "Regelsollwert",
+            "section": None,
+            "value": "60.0 °C",
+            "changeable": False,
+        }
+    ]
+
+
+@pytest.mark.parametrize("section", ["inputs", "parameters"])
+async def test_function_inputs_and_parameters_need_a_password(ws: Any, section: str) -> None:
+    response = await ws("get_details", node=10, group="function", instance=1, section=section)
+    assert response["error"]["code"] == "login_required"
+
+
+async def test_function_values_with_a_password(ws: Any) -> None:
+    assert (await ws("set_credentials", node=10, level="experte", password="128"))["success"]
+    inputs = (await ws("get_details", node=10, group="function", instance=1, section="inputs"))[
+        "result"
+    ]["points"]
+    assert [(p["point"], p["label"], p["changeable"]) for p in inputs] == [
+        ("i1", "Freigabe", True),
+        ("i2", "Istwert", False),
+    ]
+    parameters = (
+        await ws("get_details", node=10, group="function", instance=1, section="parameters")
+    )["result"]["points"]
+    assert [(p["point"], p["label"], p["changeable"]) for p in parameters] == [
+        ("p2811", "Modus", True),
+        (None, "Sollwert", False),
+    ]
+
+
+async def test_function_of_an_unknown_section(ws: Any) -> None:
+    response = await ws("get_details", node=10, group="function", instance=1, section="nope")
+    assert response["error"]["code"] == "not_found"
+
+
+async def test_function_values_can_be_published(hass: HomeAssistant, ws: Any) -> None:
+    def obj(point: str, description: str, writable: bool = False) -> dict[str, Any]:
+        return {
+            "node": 10,
+            "object_class": "function",
+            "instance": 1,
+            "point": point,
+            "description": description,
+            "writable": writable,
+        }
+
+    page = await _draft(
+        ws, [obj("o1", "Sollwert"), obj("i1", "Freigabe"), obj("p2811", "Modus", True)]
+    )
+    result = (await ws("publish_page", page=page))["result"]
+    await hass.async_block_till_done()
+    assert result["warnings"] == []
+    registry = er.async_get(hass)
+    assert registry.async_get_entity_id("sensor", DOMAIN, f"{result['id']}_n10_fn1_o1")
+    assert registry.async_get_entity_id("binary_sensor", DOMAIN, f"{result['id']}_n10_fn1_i1")
 
 
 async def test_details_of_unknown_object(ws: Any) -> None:

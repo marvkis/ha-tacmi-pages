@@ -14,7 +14,7 @@ It is not affiliated with or endorsed by Technische Alternative.
 ## Features
 
 - A panel in the sidebar shows your C.M.I.s and their CAN devices and generates API pages from the values you
-  select, no TA-Designer needed. Available for inputs, outputs, fixed values and the CAN, DL and Modbus lists so far.
+  select, no TA-Designer needed: inputs, outputs, fixed values, functions and the CAN, DL and Modbus lists.
 - Creates an entity for every object of an API page automatically, with the type derived from the value
   (sensor, binary sensor, number, select, switch, time).
 - Writes changeable values back to the C.M.I.
@@ -96,7 +96,8 @@ time, so several pages do not overload it.
 Open **TA C.M.I. Pages** in the sidebar (administrators only).
 
 1. Under **Devices**, open a C.M.I., a device (CAN ID, type, version, serial number), then a menu entry: inputs,
-   fixed values, outputs, or the input and output lists of the CAN, DL and Modbus buses. Functions are marked as coming later.
+   fixed values, outputs, functions, or the input and output lists of the CAN, DL and Modbus buses. A function has its
+   inputs, parameters and outputs as a further level.
 2. Select an object to see its summary and current values. Use the export icon on a value and choose an API page or
    create a new one; repeat this to put the value on further pages, and use **−** to take it off a page again. A value
    on a page is read-only in Home Assistant until you tick **Changeable** next to it.
@@ -111,9 +112,11 @@ Good to know:
   is read. The cache is dropped when the version page of the device changes (firmware, function data). Changes made
   directly on the controller may go unnoticed: use **Read device again** on the device, or **Read again** on an object.
   Renaming an object is detected when its list is opened.
-- **Optional passwords per device:** with the Fachmann or Experte password of the controller, the panel also shows the
-  full settings of an object. Everything else works without them. They are stored unencrypted in Home Assistant, in
-  the same way as the C.M.I. credentials.
+- **Optional passwords per device:** the inputs and parameters of a function need the Fachmann or Experte password of
+  the controller, and with it the panel also shows the full settings of an object. Everything else works without them.
+  They are stored unencrypted in Home Assistant, in the same way as the C.M.I. credentials.
+- A value of a function that has no address in the menu is shown, but cannot be exported. An input of a function can
+  only be changed while it has a fixed value and does not come from a sensor.
 - **Entity IDs are stable.** Renaming a value or the object on the controller keeps the entity. Removing a value
   from a page removes its entity at the next publish, and so does changing **Changeable**, because that changes the
   entity type.

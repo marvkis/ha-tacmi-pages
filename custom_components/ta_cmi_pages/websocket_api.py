@@ -139,13 +139,23 @@ async def _ws_get_objects(hass: HomeAssistant, data: PanelData, msg: dict[str, A
         vol.Required("node"): int,
         vol.Required("group"): str,
         vol.Required("instance"): int,
+        vol.Optional("section"): str,
         vol.Optional("refresh", default=False): bool,
     },
 )
 async def _ws_get_details(hass: HomeAssistant, data: PanelData, msg: dict[str, Any]) -> Any:
+    if "section" in msg:
+        return await data.catalog.async_get_function_section(
+            msg["node"], msg["instance"], msg["section"], refresh=msg["refresh"]
+        )
     return await data.catalog.async_get_details(
         msg["node"], msg["group"], msg["instance"], refresh=msg["refresh"]
     )
+
+
+@_entry_command("get_function_type", {vol.Required("node"): int, vol.Required("instance"): int})
+async def _ws_get_function_type(hass: HomeAssistant, data: PanelData, msg: dict[str, Any]) -> Any:
+    return await data.catalog.async_get_function_type(msg["node"], msg["instance"])
 
 
 @_entry_command("refresh", {vol.Required("node"): int})
@@ -213,6 +223,7 @@ def async_register_commands(hass: HomeAssistant) -> None:
         _ws_get_groups,
         _ws_get_objects,
         _ws_get_details,
+        _ws_get_function_type,
         _ws_refresh,
         _ws_set_credentials,
         _ws_list_pages,

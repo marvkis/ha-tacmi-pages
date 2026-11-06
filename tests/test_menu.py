@@ -75,6 +75,106 @@ COUNTERS = (
 )
 
 
+FUNCTION_OUTPUTS = (
+    '<div id="centerf"><div id="fmenu"><div class="FLINK BORD" fadresse="0a005c07">'
+    '<div class="tabausgang"></div></div></div><div id="INHALT">\n'
+    '<div class="HEADLINE">-----</div><div class="VALUE"><div class="VALUE_LINK L2" '
+    'adresse="1004d000a87">Regelsollwert</div><div class="VALUE_B">60.0 °C</div></div>'
+    '<div class="VALUE"><div class="VALUE_C" adresse="1004d020a87">Mischer Auf/Zu</div>'
+    '<div class="VALUE_B">OFF</div></div></div></div>'
+)
+FUNCTION_INPUTS = (
+    '<div id="INHALT">\n<div class="HEADLINE">-----</div><div class="VALUE">'
+    '<div class="VALUE_LINK L0" fadresse="0a005c20">Freigabe</div><div class="VALUE_B">ON</div>'
+    '</div><div class="VALUE"><div class="VALUE_LINK L0" fadresse="0a005c21">Istwert</div>'
+    '<div class="VALUE_B">17.7 °C</div></div></div>'
+)
+FUNCTION_PARAMETERS = (
+    '<div id="INHALT">\n<div class="HEADLINE">-----</div><div class="VALUE">'
+    '<div class="VALUE_B">Modus</div><div class="VALUE_C" adresse="10048110a87">Normal</div></div>'
+    '<div class="SUBHEADLINE">Regelsollwert</div><div class="VALUE"><div class="VALUE_B">Sollwert'
+    '</div><div class="VALUE_NC">60.0 °C</div></div><div class="SUBHEADLINE">Mischer</div>'
+    '<div class="VALUE"><div class="VALUE_B">Regel\xadgeschw.</div><div class="VALUE_C" '
+    'adresse="10048100a87">100.0 %</div></div><div class="SUBHEADLINE">Bezeichnung</div>'
+    '<div class="VALUE BGAP"><div class="VALUE_C_FULL" adresse="10048010a87">-----</div></div>'
+    '<div class="BUTTON" badresse="0a000048001f00" tovalue="0">Funktion löschen</div></div>'
+)
+
+
+def _function(section: str, html: str) -> list[tuple[object, ...]]:
+    return [(v.point, v.label, v.value, v.section) for v in menu.parse_function_page(html, section)]
+
+
+def test_function_outputs_have_the_label_before_the_value() -> None:
+    assert _function("outputs", FUNCTION_OUTPUTS) == [
+        ("o1", "Regelsollwert", "60.0 °C", None),
+        ("o2", "Mischer Auf/Zu", "OFF", None),
+    ]
+
+
+def test_function_inputs_are_numbered_by_their_page() -> None:
+    assert _function("inputs", FUNCTION_INPUTS) == [
+        ("i1", "Freigabe", "ON", None),
+        ("i2", "Istwert", "17.7 °C", None),
+    ]
+
+
+def test_function_parameters_keep_their_address_and_section() -> None:
+    assert _function("parameters", FUNCTION_PARAMETERS) == [
+        ("p2811", "Modus", "Normal", None),
+        (None, "Sollwert", "60.0 °C", "Regelsollwert"),
+        ("p2810", "Regelgeschw.", "100.0 %", "Mischer"),
+        (None, "Bezeichnung", "-----", "Bezeichnung"),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("point", "read", "write"),
+    [
+        # all confirmed by pages of the TA-Designer on real systems
+        ("o1", "1052D010487", None),
+        ("o5", "1052D090487", None),
+        ("i1", "1052B050487", "1054B040487"),
+        ("i2", "1052B0B0487", "1054B0A0487"),
+        ("i6", "1052B230487", "1054B220487"),
+        ("p2838", "10528380487", "10548380487"),
+    ],
+)
+def test_function_addresses(point: str, read: str, write: str | None) -> None:
+    obj = addressing.PageObject.from_dict(
+        {
+            "node": 4,
+            "object_class": "function",
+            "instance": 6,
+            "point": point,
+            "description": "x",
+            "writable": write is not None,
+        }
+    )
+    assert obj.read_address == read
+    assert obj.write_address == write
+    assert obj.key == f"n4_fn6_{point}"
+
+
+@pytest.mark.parametrize("point", ["value", "o0", "i0", "i86", "o300", "p2800", "p2B00", "p28"])
+def test_function_rejects_invalid_points(point: str) -> None:
+    with pytest.raises(ValueError, match="unknown"):
+        addressing.function_data_point(point)
+
+
+def test_writing_a_function_output_is_refused() -> None:
+    with pytest.raises(ValueError, match="cannot be changed"):
+        addressing.PageObject.from_dict(
+            {
+                "node": 4,
+                "object_class": "function",
+                "instance": 6,
+                "point": "o1",
+                "writable": True,
+            }
+        )
+
+
 def _row(name: str, *values: str) -> object:
     return menu.ListRow(1, name, list(values))
 

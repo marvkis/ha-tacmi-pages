@@ -72,6 +72,7 @@ class TaCmiPanel extends LitElement {
       .node=${selection.node}
       .group=${selection.group}
       .instance=${selection.instance}
+      .section=${selection.section}
       .pages=${this._pages[selection.entryId] ?? []}
       .store=${this._store}
     ></ta-cmi-object-details>`;

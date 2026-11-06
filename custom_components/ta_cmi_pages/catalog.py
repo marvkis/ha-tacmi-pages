@@ -19,10 +19,14 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.storage import Store
 
 from .addressing import (
+    FUNCTION_SECTION_PAGES,
+    FUNCTION_TYPE_INDEX,
+    FUNCTION_UNNAMED,
     MENU_MAIN,
     MENU_VERSION,
     OBJECT_CLASSES,
     ObjectClass,
+    function_data_point,
     menu_code,
     page_address,
     page_code,
@@ -34,6 +38,7 @@ from .menu import (
     has_device_menu,
     is_login_page,
     parse_detail_page,
+    parse_function_page,
     parse_list_page,
     parse_login_response,
     parse_main_menu,
@@ -251,6 +256,13 @@ class Catalog:
             if cls.parent == parent and str(cls.menu) in labels
         ]
 
+    async def _async_live_rows(self, node: int, cls: ObjectClass) -> list[ListRow]:
+        """Return the rows of a list read moments ago, or read it."""
+        live = self._live.get((node, cls.key))
+        if live is not None and time.monotonic() - live.fetched <= _LIVE_LIST_LIFETIME:
+            return live.rows
+        return await self._async_read_list(node, cls)
+
     async def _async_read_list(self, node: int, cls: ObjectClass) -> list[ListRow]:
         rows = parse_list_page(await self._async_menu_page(node, menu_code(node, cls.menu)))
         self._live[(node, cls.key)] = _LiveList(rows, time.monotonic())
@@ -263,6 +275,8 @@ class Catalog:
                 continue
             if names.get(str(row.number), row.name) != row.name:
                 summaries.pop(f"{cls.key}:{row.number}", None)
+                cache.get("function_changeable", {}).pop(str(row.number), None)
+                cache.get("function_types", {}).pop(str(row.number), None)
             names[str(row.number)] = row.name
         self._storage.async_schedule_save()
         return rows
@@ -271,11 +285,102 @@ class Catalog:
         """Return the used objects of a class with their current values."""
         cls = _class_with_objects(class_key)
         rows = await self._async_read_list(node, cls)
+        if cls.has_dynamic_points:
+            # a function shows no value and only existing ones are listed
+            return [
+                {
+                    "instance": row.number,
+                    "name": row.name,
+                    "values": [],
+                    "pair": False,
+                    "unnamed": row.name == FUNCTION_UNNAMED,
+                    "function_type": self._cached_function_type(node, row.number),
+                }
+                for row in rows
+                if row.number is not None
+            ]
         return [
             {"instance": row.number, "name": row.name, "values": row.values, "pair": row.is_pair}
             for row in used_rows(rows, may_lack_value=cls.row_may_lack_value)
             if row.number is not None
         ]
+
+    def _cached_function_type(self, node: int, instance: int) -> str | None:
+        return self._node_cache(node).get("function_types", {}).get(str(instance))
+
+    async def async_get_function_type(self, node: int, instance: int) -> str | None:
+        """Return the type of a function; its form is slow to read, so it is kept."""
+        cached = self._cached_function_type(node, instance)
+        if cached is not None:
+            return cached
+        function_type = await self._async_changer_current(node, instance, FUNCTION_TYPE_INDEX)
+        if function_type is not None:
+            self._node_cache(node).setdefault("function_types", {})[str(instance)] = function_type
+            self._storage.async_schedule_save()
+        return function_type
+
+    async def async_get_function_section(
+        self, node: int, instance: int, section: str, *, refresh: bool = False
+    ) -> dict[str, Any]:
+        """Return the values of a section of a function, always read live."""
+        page_type = FUNCTION_SECTION_PAGES.get(section)
+        if page_type is None:
+            raise CmiItemNotFound(section)
+        html = await self._async_menu_page(node, page_code(node, instance - 1, page_type))
+        values = parse_function_page(html, section)
+        changeable = await self._async_changeable_points(
+            node, instance, section, [value.point for value in values], refresh=refresh
+        )
+        rows = await self._async_live_rows(node, OBJECT_CLASSES["function"])
+        row = next((r for r in rows if r.number == instance), None)
+        if row is None:
+            raise CmiItemNotFound(f"function {instance} of node {node}")
+        function_type = await self.async_get_function_type(node, instance)
+        return {
+            "instance": instance,
+            "name": function_type if row.name == FUNCTION_UNNAMED and function_type else row.name,
+            "pair": False,
+            "fields": {"function_type": function_type},
+            "settings": [],
+            "points": [
+                {
+                    "point": value.point,
+                    "label": value.label,
+                    "section": value.section,
+                    "value": value.value,
+                    "changeable": changeable.get(value.point or "", False),
+                }
+                for value in values
+            ],
+        }
+
+    async def _async_changeable_points(
+        self,
+        node: int,
+        instance: int,
+        section: str,
+        points: list[str | None],
+        *,
+        refresh: bool,
+    ) -> dict[str, bool]:
+        """Return which values can be changed; an input only while it has a fixed value."""
+        if section == "outputs":
+            return {}
+        if section == "parameters":
+            # the menu only gives an address to a parameter that can be changed
+            return {point: True for point in points if point}
+        cache = self._node_cache(node).setdefault("function_changeable", {})
+        changeable: dict[str, bool] = cache.setdefault(str(instance), {})
+        for point in points:
+            if point and (refresh or point not in changeable):
+                write_index = function_data_point(point).write_index
+                assert write_index is not None
+                html = await self._client.async_get_changer_page(
+                    page_address(node, instance, write_index)
+                )
+                changeable[point] = parse_changer_page(html, point) is not None
+                self._storage.async_schedule_save()
+        return changeable
 
     async def _async_changer_current(self, node: int, instance: int, index: int) -> str | None:
         html = await self._client.async_get_changer_page(page_address(node, instance, index))
@@ -327,11 +432,9 @@ class Catalog:
     ) -> dict[str, Any]:
         """Return summary, data points and current values of an object."""
         cls = _class_with_objects(class_key)
-        live = self._live.get((node, class_key))
-        if live is None or time.monotonic() - live.fetched > _LIVE_LIST_LIFETIME:
-            rows = await self._async_read_list(node, cls)
-        else:
-            rows = live.rows
+        if cls.has_dynamic_points:
+            raise CmiItemNotFound(f"{class_key} needs a section")
+        rows = await self._async_live_rows(node, cls)
         row = next((r for r in rows if r.number == instance), None)
         if row is None:
             raise CmiItemNotFound(f"{class_key} {instance} of node {node}")
@@ -394,7 +497,7 @@ class Catalog:
 
 def _class_with_objects(key: str) -> ObjectClass:
     cls = _object_class(key)
-    if not cls.points:
+    if not cls.has_objects:
         raise CmiItemNotFound(key)
     return cls
 

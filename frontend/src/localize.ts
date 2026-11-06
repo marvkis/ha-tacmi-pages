@@ -68,7 +68,8 @@ const en = {
   "error.cannot_connect": "The C.M.I. cannot be reached.",
   "error.auth_failed": "The C.M.I. rejected the login.",
   "error.invalid_password": "The controller did not accept this password.",
-  "error.login_required": "This page needs a stored password.",
+  "error.login_required":
+    "This needs the Fachmann or Experte password, which you can store on the device in the tree.",
   "error.not_found": "This item no longer exists. Read the device again.",
   "error.foreign_page":
     "The file on the C.M.I. was not generated here, so it was not overwritten.",
@@ -81,6 +82,15 @@ const en = {
   "field.variable": "Measured variable",
   "field.sensor": "Sensor",
   "field.manual_by": "Manual mode changeable by",
+  "field.function_type": "Function",
+  "section.inputs": "Inputs",
+  "section.parameters": "Parameters",
+  "section.outputs": "Outputs",
+  "details.empty": "No values here.",
+  "point.function_input": "Input {number}",
+  "point.function_output": "Output {number}",
+  "point.function_parameter": "Parameter {number}",
+  "class.function": "Function",
   "field.quantity": "Quantity",
   "field.minimum": "Minimum",
   "field.maximum": "Maximum",
@@ -177,7 +187,8 @@ const de: Record<TextKey, string> = {
   "error.cannot_connect": "Die C.M.I. ist nicht erreichbar.",
   "error.auth_failed": "Die C.M.I. hat die Anmeldung abgelehnt.",
   "error.invalid_password": "Der Regler hat dieses Passwort nicht akzeptiert.",
-  "error.login_required": "Diese Seite braucht ein hinterlegtes Passwort.",
+  "error.login_required":
+    "Dafür wird das Fachmann- oder Experte-Passwort gebraucht. Du kannst es beim Gerät im Baum hinterlegen.",
   "error.not_found": "Dieser Eintrag existiert nicht mehr. Lies das Gerät neu ein.",
   "error.foreign_page":
     "Die Datei auf der C.M.I. wurde nicht hier erzeugt und deshalb nicht überschrieben.",
@@ -191,6 +202,15 @@ const de: Record<TextKey, string> = {
   "field.variable": "Messgröße",
   "field.sensor": "Sensor",
   "field.manual_by": "Handbetrieb änderbar durch",
+  "field.function_type": "Funktion",
+  "section.inputs": "Eingänge",
+  "section.parameters": "Parameter",
+  "section.outputs": "Ausgänge",
+  "details.empty": "Hier gibt es keine Werte.",
+  "point.function_input": "Eingang {number}",
+  "point.function_output": "Ausgang {number}",
+  "point.function_parameter": "Parameter {number}",
+  "class.function": "Funktion",
   "field.quantity": "Größe",
   "field.minimum": "Minimum",
   "field.maximum": "Maximum",
@@ -243,6 +263,15 @@ export function pointLabel(
   objectClass: string,
   point: string,
 ): string {
+  const functionPoint = /^([iop])(.+)$/.exec(point);
+  if (objectClass === "function" && functionPoint) {
+    const kinds: Record<string, TextKey> = {
+      i: "point.function_input",
+      o: "point.function_output",
+      p: "point.function_parameter",
+    };
+    return t(kinds[functionPoint[1]], { number: functionPoint[2] });
+  }
   return objectClass.endsWith("input") && point === "value"
     ? t("point.measured_value")
     : t(`point.${point}` as TextKey);

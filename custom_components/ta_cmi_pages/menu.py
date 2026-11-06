@@ -13,6 +13,12 @@ from collections import Counter
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
 
+from .addressing import (
+    function_input_point,
+    function_output_point,
+    function_parameter_point,
+)
+
 _ROW_NAME_RE = re.compile(r"(\d+):\s*(.*)", re.DOTALL)
 _LOGIN_MARKER = 'uadresse="'
 _LOGIN_RESPONSE_RE = re.compile(r"([0-9])([0-9A-Fa-f]+)")
@@ -326,6 +332,111 @@ def parse_detail_page(html: str) -> list[DetailRow]:
     parser.feed(html)
     parser.close()
     return parser.rows
+
+
+@dataclass(slots=True)
+class _RowItem:
+    classes: list[str]
+    address: str | None
+    target: str | None
+    text: list[str] = field(default_factory=list)
+
+    @property
+    def value(self) -> str:
+        return _clean("".join(self.text))
+
+
+@dataclass(slots=True)
+class _ValueRow:
+    section: str | None
+    items: list[_RowItem] = field(default_factory=list)
+
+
+class _ValueRowParser(_ClassTreeParser):
+    """Keep the cells of each row with their attributes, which depend on the kind of page."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.rows: list[_ValueRow] = []
+        self._section: str | None = None
+        self._in_section = False
+        self._row: _ValueRow | None = None
+        self._item: _RowItem | None = None
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        super().handle_starttag(tag, attrs)
+        if tag != "div":
+            return
+        classes = self.stack[-1]
+        values = dict(attrs)
+        if "SUBHEADLINE" in classes:
+            self._section = ""
+            self._in_section = True
+        elif "VALUE" in classes:
+            self._row = _ValueRow(self._section)
+            self.rows.append(self._row)
+        elif self._row is not None and any(c.startswith("VALUE_") for c in classes):
+            self._item = _RowItem(
+                classes,
+                (values.get("adresse") or "").upper() or None,
+                (values.get("fadresse") or "").lower() or None,
+            )
+            self._row.items.append(self._item)
+        else:
+            self._row = None
+
+    def handle_endtag(self, tag: str) -> None:
+        super().handle_endtag(tag)
+        self._in_section = False
+        self._item = None
+
+    def handle_data(self, data: str) -> None:
+        if self._in_section:
+            self._section = _clean(f"{self._section or ''}{data}")
+        elif self._item is not None:
+            self._item.text.append(data)
+
+
+@dataclass(frozen=True, slots=True)
+class FunctionValue:
+    """A value on a page of a function; without a point it can only be shown."""
+
+    point: str | None
+    label: str
+    value: str
+    section: str | None = None
+
+
+def _item_index(item: _RowItem) -> int | None:
+    """Return the CAN index of a cell by its address (1 SS IIII NN DD)."""
+    return int(item.address[3:7], 16) if item.address and len(item.address) == 11 else None
+
+
+def _function_row(section: str, row: _ValueRow) -> FunctionValue | None:
+    if section == "outputs" and len(row.items) >= 2:
+        index = _item_index(row.items[0])
+        point = function_output_point(index) if index is not None else None
+        return FunctionValue(point, row.items[0].value, row.items[1].value)
+    if section == "inputs" and len(row.items) >= 2:
+        target = row.items[0].target
+        point = function_input_point(int(target[4:], 16)) if target else None
+        return FunctionValue(point, row.items[0].value, row.items[1].value)
+    if section != "parameters" or not row.items:
+        return None
+    cell = row.items[-1]
+    index = _item_index(cell)
+    point = function_parameter_point(index) if index is not None else None
+    label = row.items[0].value if len(row.items) > 1 else (row.section or "")
+    return FunctionValue(point, label, cell.value, row.section)
+
+
+def parse_function_page(html: str, section: str) -> list[FunctionValue]:
+    """Parse the page of a section of a function; a row in an unknown form is left out."""
+    parser = _ValueRowParser()
+    parser.feed(html)
+    parser.close()
+    values = [_function_row(section, row) for row in parser.rows]
+    return [value for value in values if value is not None and value.label]
 
 
 def parse_sd_listing(html: str, directory: str) -> list[str]:

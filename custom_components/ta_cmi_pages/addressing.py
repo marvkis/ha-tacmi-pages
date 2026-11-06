@@ -6,6 +6,7 @@ panel: a class without data points is shown in the tree, but cannot be opened ye
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import Any
 
@@ -55,11 +56,18 @@ class ObjectClass:
     parent: str | None = None
     # list pages of the buses: no used object was available to confirm that it shows a value
     row_may_lack_value: bool = False
+    # the values depend on the object, see function_data_point
+    has_dynamic_points: bool = False
 
     @property
     def implemented(self) -> bool:
         """Return True if this entry can be opened in the panel."""
-        return self.is_folder or bool(self.points)
+        return self.is_folder or self.has_objects
+
+    @property
+    def has_objects(self) -> bool:
+        """Return True if this entry is a list of objects with values."""
+        return self.has_dynamic_points or bool(self.points)
 
 
 def _bus_input(key: str, short: str, menu: int, parent: str, page: int, block: int) -> ObjectClass:
@@ -146,7 +154,7 @@ OBJECT_CLASSES: dict[str, ObjectClass] = {
                 DataPoint("hours_today", 0x20D4, counter_row=3),
             ),
         ),
-        ObjectClass(key="function", short="fn", menu=0x05),
+        ObjectClass(key="function", short="fn", menu=0x05, has_dynamic_points=True),
         ObjectClass(key="can_bus", short="can", menu=0x07, is_folder=True),
         _bus_input("can_analog_input", "canai", 0x20, "can_bus", 0x5905, 0x2200),
         _bus_input("can_digital_input", "candi", 0x21, "can_bus", 0x5985, 0x2300),
@@ -160,6 +168,66 @@ OBJECT_CLASSES: dict[str, ObjectClass] = {
         _bus_output("modbus_output", "mbo", 0x38, "modbus", 0x5BC5, 0x2780),
     )
 }
+
+
+# The sections of a function: which values exist depends on its type, so they are read from these
+# menu pages. Inputs and parameters are only shown with a user level.
+FUNCTION_SECTION_PAGES = {"inputs": 0x5C03, "parameters": 0x5C05, "outputs": 0x5C07}
+FUNCTION_TYPE_INDEX = 0x2800
+FUNCTION_UNNAMED = "-----"
+
+_FUNCTION_OUTPUT_READ = 0x2D01
+_FUNCTION_OUTPUT_LINK = 0x4D00
+_FUNCTION_INPUT_READ = 0x2B05
+_FUNCTION_INPUT_WRITE = 0x4B04
+_FUNCTION_INPUT_PAGE = 0x5C20
+_FUNCTION_PARAMETERS = range(0x2810, 0x2B00)
+_FUNCTION_POINT_RE = re.compile(r"([io])([1-9][0-9]{0,2})|p([0-9A-F]{4})")
+
+
+def function_output_point(link_index: int) -> str | None:
+    """Return the data point of an output by the even index of its link in the menu."""
+    number = link_index - _FUNCTION_OUTPUT_LINK
+    return f"o{number // 2 + 1}" if 0 <= number < 0x200 and not number % 2 else None
+
+
+def function_input_point(page_type: int) -> str | None:
+    """Return the data point of an input by the type of the menu page of this input."""
+    number = page_type - _FUNCTION_INPUT_PAGE
+    return f"i{number + 1}" if 0 <= number < 0x55 else None
+
+
+def function_parameter_point(write_index: int) -> str | None:
+    """Return the data point of a parameter by the index the menu changes it with."""
+    read_index = write_index - 0x2000
+    return f"p{read_index:04X}" if read_index in _FUNCTION_PARAMETERS else None
+
+
+def function_data_point(point: str) -> DataPoint:
+    """Return a value of a function; raises ValueError if the name is not valid.
+
+    The read index of an output is the one after its link in the menu, and an input has its value
+    6 fields per input from 2B05. Both are confirmed by pages of the TA-Designer on real systems.
+    """
+    match = _FUNCTION_POINT_RE.fullmatch(point)
+    if match is None:
+        raise ValueError(f"unknown value of a function: {point}")
+    kind, number, parameter = match.groups()
+    if parameter:
+        read_index = int(parameter, 16)
+        if read_index not in _FUNCTION_PARAMETERS:
+            raise ValueError(f"unknown parameter of a function: {point}")
+        return DataPoint(point, read_index, write_index=read_index + 0x2000)
+    position = int(number) - 1
+    if kind == "o" and position < 0x100:
+        return DataPoint(point, _FUNCTION_OUTPUT_READ + 2 * position)
+    if kind == "i" and position < 0x55:
+        return DataPoint(
+            point,
+            _FUNCTION_INPUT_READ + 6 * position,
+            write_index=_FUNCTION_INPUT_WRITE + 6 * position,
+        )
+    raise ValueError(f"unknown value of a function: {point}")
 
 
 def page_code(node: int, instance: int, page_type: int) -> str:
@@ -190,7 +258,9 @@ class PageObject:
 
     @property
     def data_point(self) -> DataPoint:
-        """Return the catalog entry; raises KeyError for an unknown class or point."""
+        """Return the catalog entry; raises KeyError or ValueError if it does not exist."""
+        if OBJECT_CLASSES[self.object_class].has_dynamic_points:
+            return function_data_point(self.point)
         return next(
             point for point in OBJECT_CLASSES[self.object_class].points if point.key == self.point
         )

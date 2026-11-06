@@ -37,6 +37,7 @@ export class ObjectDetails extends LitElement {
   @property({ type: Number }) node = 0;
   @property() group = "";
   @property({ type: Number }) instance = 0;
+  @property() section: string | null = null;
   @property({ attribute: false }) pages: Page[] = [];
   @property({ attribute: false }) store!: PageStore;
 
@@ -62,14 +63,20 @@ export class ObjectDetails extends LitElement {
 
   protected override willUpdate(changed: Map<string, unknown>): void {
     if (
-      ["entryId", "node", "group", "instance"].some((key) => changed.has(key))
+      ["entryId", "node", "group", "instance", "section"].some((key) =>
+        changed.has(key),
+      )
     ) {
       void this._load(false);
     }
   }
 
+  private get _requestKey(): string {
+    return [this.entryId, this.node, this.group, this.instance, this.section].join("/");
+  }
+
   private async _load(refresh: boolean): Promise<void> {
-    const request = `${this.entryId}/${this.node}/${this.group}/${this.instance}`;
+    const request = this._requestKey;
     this._loading = true;
     this._error = "";
     if (!refresh) {
@@ -83,28 +90,31 @@ export class ObjectDetails extends LitElement {
         this.node,
         this.group,
         this.instance,
+        this.section,
         refresh,
       );
       // an answer for an object that is no longer selected must not replace the current one
-      if (request === `${this.entryId}/${this.node}/${this.group}/${this.instance}`) {
+      if (request === this._requestKey) {
         this._details = details;
       }
     } catch (err) {
-      this._error = errorText(this._t, err);
+      if (request === this._requestKey) {
+        this._error = errorText(this._t, err);
+      }
     } finally {
       this._loading = false;
     }
   }
 
-  private _pointLabel(point: string): string {
-    return pointLabel(this._t, this.group, point);
+  private _pointLabel(point: Point): string {
+    return point.label ?? pointLabel(this._t, this.group, point.point ?? "");
   }
 
   private _description(point: Point): string {
     const name = this._details?.name ?? "";
     return point.point === MAIN_POINT
       ? name
-      : `${name} ${this._pointLabel(point.point)}`.trim();
+      : `${name} ${this._pointLabel(point)}`.trim();
   }
 
   private _object(point: Point): PageObject {
@@ -112,7 +122,7 @@ export class ObjectDetails extends LitElement {
       node: this.node,
       object_class: this.group,
       instance: this.instance,
-      point: point.point,
+      point: point.point ?? "",
       description: this._description(point),
       writable: false,
     };
@@ -284,6 +294,14 @@ export class ObjectDetails extends LitElement {
 
   private _renderPoint(point: Point) {
     const t = this._t;
+    const label = this._pointLabel(point);
+    if (point.point === null) {
+      return html`<div class="point-head">
+        <span class="point-label">${label}</span>
+        <span class="point-value">${point.value ?? "–"}</span>
+        <span class="icon-gap"></span>
+      </div>`;
+    }
     const wanted = this._object(point);
     const links = this._managedPages.flatMap((page) => {
       const linked = workingCopy(page).objects.find((obj) =>
@@ -296,7 +314,7 @@ export class ObjectDetails extends LitElement {
     );
     return html`<div class="point">
       <div class="point-head">
-        <span class="point-label">${this._pointLabel(point.point)}</span>
+        <span class="point-label">${label}</span>
         ${point.value !== null
           ? html`<span class="point-value">${point.value}</span>`
           : html`<span class="point-value muted" title=${t("details.no_value")}>–</span>`}
@@ -354,8 +372,22 @@ export class ObjectDetails extends LitElement {
             </dl>
           </details>`
         : nothing}
-      <h3>${t("details.values")}</h3>
-      ${details.points.map((point) => this._renderPoint(point))}
+      <h3>
+        ${this.section
+          ? t(`section.${this.section}` as TextKey)
+          : t("details.values")}
+      </h3>
+      ${details.points.length
+        ? nothing
+        : html`<p class="muted small">${t("details.empty")}</p>`}
+      ${details.points.map((point, position) => {
+        const heading = point.section ?? null;
+        const previous = details.points[position - 1]?.section ?? null;
+        return html`${heading && heading !== previous
+          ? html`<div class="point-section muted small">${heading}</div>`
+          : nothing}
+        ${this._renderPoint(point)}`;
+      })}
       ${this.pages.some((page) => page.managed && page.draft)
         ? html`<p class="muted small">${t("details.draft_hint")}</p>`
         : nothing}
@@ -365,6 +397,13 @@ export class ObjectDetails extends LitElement {
   static override styles = [
     sharedStyles,
     css`
+      .point-section {
+        margin-top: 8px;
+      }
+      .icon-gap {
+        flex: none;
+        width: 32px;
+      }
       .point-head,
       .link {
         display: flex;

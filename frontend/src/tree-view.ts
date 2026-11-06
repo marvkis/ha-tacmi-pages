@@ -2,6 +2,7 @@ import { LitElement, css, html, nothing, type TemplateResult } from "lit";
 import { property, state } from "lit/decorators.js";
 
 import {
+  getFunctionType,
   getGroups,
   getNodes,
   getObjects,
@@ -11,7 +12,7 @@ import {
   type Group,
   type Hass,
 } from "./api";
-import { errorText, translator } from "./localize";
+import { errorText, translator, type TextKey } from "./localize";
 import { sharedStyles } from "./styles";
 
 export type Selection =
@@ -22,7 +23,11 @@ export type Selection =
       node: number;
       group: string;
       instance: number;
+      section: string | null;
     };
+
+const FUNCTION_GROUP = "function";
+const FUNCTION_SECTIONS = ["inputs", "parameters", "outputs"];
 
 /** One level of the tree that is read when it is opened. */
 interface Branch<T> {
@@ -128,7 +133,53 @@ export class TreeView extends LitElement {
       (branch) => {
         this._objects = { ...this._objects, [key]: branch };
       },
+    ).then(() => {
+      if (group.key === FUNCTION_GROUP) {
+        void this._loadFunctionTypes(entryId, node, key);
+      }
+    });
+  }
+
+  /**
+   * Name functions without a designation by their type, one after the other as they come in:
+   * reading a type can take over a second, and a controller may have many functions.
+   */
+  private async _loadFunctionTypes(
+    entryId: string,
+    node: number,
+    key: string,
+  ): Promise<void> {
+    const missing = (this._objects[key]?.items ?? []).filter(
+      (object) => object.unnamed && !object.function_type,
     );
+    for (const object of missing) {
+      if (!this._open.has(key)) {
+        return;
+      }
+      try {
+        const type = await getFunctionType(
+          this.hass,
+          entryId,
+          node,
+          object.instance,
+        );
+        const branch = this._objects[key];
+        this._objects = {
+          ...this._objects,
+          [key]: {
+            ...branch,
+            items: branch?.items?.map((other) =>
+              other.instance === object.instance
+                ? { ...other, function_type: type }
+                : other,
+            ),
+          },
+        };
+      } catch {
+        // the number and the placeholder of the device stay
+        return;
+      }
+    }
   }
 
   /** Forget everything read below a device, after it was refreshed. */
@@ -181,6 +232,9 @@ export class TreeView extends LitElement {
     depth: number,
   ) {
     const selection = this.selection;
+    if (group === FUNCTION_GROUP) {
+      return this._renderFunction(entryId, node, object, depth);
+    }
     const selected =
       selection?.kind === "object" &&
       selection.entryId === entryId &&
@@ -198,12 +252,73 @@ export class TreeView extends LitElement {
             node,
             group,
             instance: object.instance,
+            section: null,
           })}
       >
         ${this._caret(false, false)}
         <span class="name">${object.instance}: ${object.name}</span>
         <span class="value muted small">${object.values.join(" · ")}</span>
       </button>
+    </li>`;
+  }
+
+  private _renderFunction(
+    entryId: string,
+    node: number,
+    object: CmiObject,
+    depth: number,
+  ): TemplateResult {
+    const key = `${entryId}/${node}/${FUNCTION_GROUP}/${object.instance}`;
+    const open = this._open.has(key);
+    const name = object.unnamed
+      ? (object.function_type ?? object.name)
+      : object.name;
+    return html`<li>
+      <button
+        class="item depth${depth}"
+        aria-expanded=${open ? "true" : "false"}
+        @click=${() => this._toggle(key)}
+      >
+        ${this._caret(open)}
+        <span class="name">${object.instance}: ${name}</span>
+        ${!object.unnamed && object.function_type
+          ? html`<span class="value muted small">${object.function_type}</span>`
+          : nothing}
+      </button>
+      ${open
+        ? html`<ul>
+            ${FUNCTION_SECTIONS.map((section) => {
+              const selection = this.selection;
+              const selected =
+                selection?.kind === "object" &&
+                selection.entryId === entryId &&
+                selection.node === node &&
+                selection.group === FUNCTION_GROUP &&
+                selection.instance === object.instance &&
+                selection.section === section;
+              return html`<li>
+                <button
+                  class="item depth${depth + 1} ${selected ? "selected" : ""}"
+                  aria-current=${selected ? "true" : "false"}
+                  @click=${() =>
+                    this._select({
+                      kind: "object",
+                      entryId,
+                      node,
+                      group: FUNCTION_GROUP,
+                      instance: object.instance,
+                      section,
+                    })}
+                >
+                  ${this._caret(false, false)}
+                  <span class="name">
+                    ${this._t(`section.${section}` as TextKey)}
+                  </span>
+                </button>
+              </li>`;
+            })}
+          </ul>`
+        : nothing}
     </li>`;
   }
 

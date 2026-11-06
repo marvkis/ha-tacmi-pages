@@ -36,10 +36,17 @@ export interface CmiObject {
   name: string;
   values: string[];
   pair: boolean;
+  /** A function without a designation: its type is shown instead. */
+  unnamed?: boolean;
+  function_type?: string | null;
 }
 
 export interface Point {
-  point: string;
+  /** Empty for a value that is only shown, as it has no address. */
+  point: string | null;
+  /** Text of the device for the values of a function. */
+  label?: string;
+  section?: string | null;
   value: string | null;
   changeable: boolean;
 }
@@ -135,6 +142,7 @@ export const getDetails = (
   node: number,
   group: string,
   instance: number,
+  section: string | null,
   refresh = false,
 ) =>
   call<Details>(hass, "get_details", {
@@ -142,8 +150,17 @@ export const getDetails = (
     node,
     group,
     instance,
+    ...(section ? { section } : {}),
     refresh,
   });
+
+export const getFunctionType = (
+  hass: Hass,
+  entry_id: string,
+  node: number,
+  instance: number,
+) =>
+  call<string | null>(hass, "get_function_type", { entry_id, node, instance });
 
 export const refreshNode = (hass: Hass, entry_id: string, node: number) =>
   call<null>(hass, "refresh", { entry_id, node });
