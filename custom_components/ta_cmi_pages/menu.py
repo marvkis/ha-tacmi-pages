@@ -14,6 +14,7 @@ from html.parser import HTMLParser
 
 from .addressing import (
     FUNCTION_SUB_PREFIX,
+    function_action_point,
     function_day_point,
     function_input_point,
     function_output_point,
@@ -396,6 +397,7 @@ class FunctionValue:
     label: str
     value: str
     section: str | None = None
+    action: bool = False
 
 
 def _item_index(item: _RowItem) -> int | None:
@@ -600,6 +602,54 @@ def parse_schedule_page(html: str) -> Schedule | None:
         return None
     windows = tuple((times[0], times[1]) for times in parser.times if len(times) == 2)
     return Schedule(tuple(parser.programs), tuple(parser.days), windows)
+
+
+class _ActionParser(_ClassTreeParser):
+    """Collect the buttons of a page, as (address, value, is held while pressed, label)."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.actions: list[tuple[str, str, bool, str]] = []
+        self._cell: tuple[str, str, bool] | None = None
+        self._text: list[str] = []
+        self._depth = 0
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        super().handle_starttag(tag, attrs)
+        if tag != "div" or self._cell is not None:
+            return
+        classes = self.stack[-1]
+        if not any(c.startswith(("BUTTON", "TASTER")) for c in classes):
+            return
+        values = dict(attrs)
+        address = (values.get("badresse") or "").lower()
+        if len(address) == 14 and values.get("tovalue"):
+            self._cell = (address, str(values["tovalue"]), "TASTER" in classes)
+            self._text = []
+            self._depth = len(self.stack)
+
+    def handle_data(self, data: str) -> None:
+        if self._cell is not None:
+            self._text.append(data)
+
+    def handle_endtag(self, tag: str) -> None:
+        if self._cell is not None and len(self.stack) == self._depth:
+            self.actions.append((*self._cell, _clean("".join(self._text))))
+            self._cell = None
+        super().handle_endtag(tag)
+
+
+def parse_function_actions(html: str) -> list[FunctionValue]:
+    """Return the buttons of a parameter page; one that is not known as an action is left out."""
+    parser = _ActionParser()
+    parser.feed(html)
+    parser.close()
+    values = []
+    for address, value, pulse, label in parser.actions:
+        point = function_action_point(int(address[6:10], 16), value, pulse=pulse)
+        if point and label:
+            values.append(FunctionValue(point, label, "", action=True))
+    return values
 
 
 def parse_sd_listing(html: str, directory: str) -> list[str]:

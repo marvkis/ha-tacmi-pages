@@ -28,12 +28,14 @@ from .addressing import (
     MENU_MAIN,
     MENU_VERSION,
     OBJECT_CLASSES,
+    SYSTEM_OBJECT_CLASS,
     ObjectClass,
     function_data_point,
     function_section_page,
     menu_code,
     page_address,
     page_code,
+    system_point,
 )
 from .api import CmiClient, CmiError
 from .const import DOMAIN
@@ -43,6 +45,7 @@ from .menu import (
     has_device_menu,
     is_login_page,
     parse_detail_page,
+    parse_function_actions,
     parse_function_links,
     parse_function_page,
     parse_list_page,
@@ -257,6 +260,7 @@ class Catalog:
                 "label": labels[str(cls.menu)],
                 "implemented": cls.implemented,
                 "folder": cls.is_folder,
+                "system_group": cls.system_group,
             }
             for cls in OBJECT_CLASSES.values()
             if cls.parent == parent and str(cls.menu) in labels
@@ -387,17 +391,36 @@ class Catalog:
         """Return the further pages of the parameters of a function, from the cache if possible."""
         cache = self._node_cache(node).setdefault("function_links", {})
         links = cache.get(str(instance))
-        if links is None:
+        # entries of an earlier version do not list their values yet
+        if links is None or any("points" not in link for link in links):
             html = await self._async_menu_page(
                 node, page_code(node, instance - 1, FUNCTION_SECTION_PAGES["parameters"])
             )
             links = [
-                {"section": section, "label": label}
+                {
+                    "section": section,
+                    "label": label,
+                    "points": await self._async_section_points(node, instance, section),
+                }
                 for section, label in parse_function_links(html)
             ]
             cache[str(instance)] = links
             self._storage.async_schedule_save()
         return links
+
+    async def _async_section_points(self, node: int, instance: int, section: str) -> list[str]:
+        """Return which values a further page has, to mark it in the tree."""
+        page_type = function_section_page(section)
+        assert page_type is not None
+        html = await self._async_menu_page(node, page_code(node, instance - 1, page_type))
+        schedule = parse_schedule_page(html)
+        if schedule is None:
+            values = parse_function_page(html, section)
+            return [value.point for value in values if value.point]
+        return [
+            *(day.point for day in schedule.days),
+            *(time_of_day.point for window in schedule.windows for time_of_day in window),
+        ]
 
     async def async_get_function_section(
         self, node: int, instance: int, section: str, *, refresh: bool = False
@@ -419,8 +442,14 @@ class Catalog:
             if schedule
             else parse_function_page(html, section, fallback_label=section_label or "")
         )
+        if section == "parameters":
+            values += parse_function_actions(html)
         changeable = await self._async_changeable_points(
-            node, instance, section, [value.point for value in values], refresh=refresh
+            node,
+            instance,
+            section,
+            [value.point for value in values if not value.action],
+            refresh=refresh,
         )
         rows = await self._async_function_rows(node)
         row = next((r for r in rows if r["instance"] == instance), None)
@@ -440,8 +469,9 @@ class Catalog:
                     "point": value.point,
                     "label": value.label,
                     "section": value.section,
-                    "value": value.value,
+                    "value": None if value.action else value.value,
                     "changeable": changeable.get(value.point or "", False),
+                    "action": value.action,
                 }
                 for value in values
             ],
@@ -524,6 +554,9 @@ class Catalog:
         self, node: int, class_key: str, instance: int, *, refresh: bool = False
     ) -> dict[str, Any]:
         """Return summary, data points and current values of an object."""
+        system = OBJECT_CLASSES.get(class_key)
+        if system is not None and system.system_group is not None:
+            return await self._async_get_system_values(node, system)
         cls = _class_with_objects(class_key)
         if cls.has_dynamic_points:
             raise CmiItemNotFound(f"{class_key} needs a section")
@@ -566,6 +599,30 @@ class Catalog:
             "fields": summary["fields"],
             "settings": summary["settings"],
             "points": points,
+        }
+
+    async def _async_get_system_values(self, node: int, cls: ObjectClass) -> dict[str, Any]:
+        """Return a list of system values, whose rows have no numbers: their position counts."""
+        assert cls.system_group is not None
+        rows = await self._async_read_list(node, cls)
+        await self.async_get_groups(node, cls.parent)
+        return {
+            "object_class": SYSTEM_OBJECT_CLASS,
+            "instance": cls.system_group,
+            "name": self._node_cache(node)["menu"].get(str(cls.menu), cls.key),
+            "pair": False,
+            "fields": {},
+            "settings": [],
+            "points": [
+                {
+                    "point": system_point(cls.system_group, position),
+                    "label": row.name,
+                    "section": None,
+                    "value": row.values[0] if row.values else None,
+                    "changeable": False,
+                }
+                for position, row in enumerate(rows)
+            ],
         }
 
     async def async_refresh(self, node: int) -> None:

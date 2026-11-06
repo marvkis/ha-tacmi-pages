@@ -34,8 +34,13 @@ REQUEST_TIMEOUT = 10  # seconds
 # whose changerx2 page could not be loaded / parsed
 CHANGER_RETRY_INTERVAL = 600  # seconds
 
+# An action that is only held while pressed: the menu sends 1 and, on release, 0. A press in Home
+# Assistant has no duration, so it holds it this long.
+ACTION_PULSE_SECONDS = 1
+
 PLATFORMS: list[Platform] = [
     Platform.BINARY_SENSOR,
+    Platform.BUTTON,
     Platform.NUMBER,
     Platform.SELECT,
     Platform.SENSOR,

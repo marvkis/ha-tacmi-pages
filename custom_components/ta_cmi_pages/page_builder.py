@@ -9,6 +9,7 @@ import html
 from collections.abc import Iterable, Mapping
 
 from .addressing import PageObject
+from .parser import CLASS_ACTION, CLASS_ACTION_PULSE
 
 # text only on generated pages: its rendered form tells them apart from pages of the TA-Designer,
 # which an upload would overwrite without asking
@@ -40,7 +41,17 @@ def build_page(objects: Iterable[PageObject]) -> bytes:
     for position, obj in enumerate(objects):
         write_address = obj.write_address
         description = sanitize_description(obj.key, obj.description)
-        if obj.data_point.button:
+        point = obj.data_point
+        if point.action_index is not None:
+            css_class = CLASS_ACTION_PULSE if point.action_pulse else CLASS_ACTION
+            lines += [
+                f't <div id="pos{position}" class="{css_class}" adresse="{write_address}"'
+                f' tovalue="{point.action_value}">',
+                f"{_NAME_PREFIX}{obj.key} {description}",
+                "t </div>",
+            ]
+            continue
+        if point.button:
             # the value is the second CSS class of the button
             changeable = f' adresse="{write_address}"' if write_address else ""
             lines += [

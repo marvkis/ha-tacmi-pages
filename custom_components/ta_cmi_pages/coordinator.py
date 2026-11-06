@@ -5,6 +5,7 @@ Cyclic polling and parsing of the API pages
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 from dataclasses import dataclass, replace
@@ -18,6 +19,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 
 from .api import CmiAuthError, CmiClient, CmiConnectionError
 from .const import (
+    ACTION_PULSE_SECONDS,
     CHANGER_RETRY_INTERVAL,
     CONF_PAGE_ID,
     DEFAULT_SCAN_INTERVAL,
@@ -132,6 +134,26 @@ class CmiCoordinator(DataUpdateCoordinator[dict[str, CmiEntry]]):
         self._changers[entry.short_name] = _ChangerCache(entry.address, changer, now)
         return changer
 
+    async def _async_change(self, short_name: str, address: str, raw_value: str) -> None:
+        try:
+            await self.client.async_change_value(address, raw_value)
+        except CmiAuthError as err:
+            self.config_entry.async_start_reauth(self.hass)
+            raise HomeAssistantError(f"Authentication failed: {err}") from err
+        except CmiConnectionError as err:
+            raise HomeAssistantError(f"Error sending {raw_value} for {short_name}: {err}") from err
+
+    async def async_press(self, short_name: str) -> None:
+        """Trigger an action of the page."""
+        entry = (self.data or {}).get(short_name)
+        address = entry.write_address if entry else None
+        if entry is None or address is None or entry.parsed.action_value is None:
+            raise HomeAssistantError(f"'{short_name}' cannot be pressed")
+        await self._async_change(short_name, address, entry.parsed.action_value)
+        if entry.parsed.action_pulse:
+            await asyncio.sleep(ACTION_PULSE_SECONDS)
+            await self._async_change(short_name, address, "0")
+
     async def async_send_value(
         self, short_name: str, raw_value: str, new_value: bool | float | int | str
     ) -> None:
@@ -142,13 +164,7 @@ class CmiCoordinator(DataUpdateCoordinator[dict[str, CmiEntry]]):
             raise HomeAssistantError(f"'{short_name}' cannot be changed")
 
         self._last_command[short_name] = time.monotonic()
-        try:
-            await self.client.async_change_value(address, raw_value)
-        except CmiAuthError as err:
-            self.config_entry.async_start_reauth(self.hass)
-            raise HomeAssistantError(f"Authentication failed: {err}") from err
-        except CmiConnectionError as err:
-            raise HomeAssistantError(f"Error sending {raw_value} for {short_name}: {err}") from err
+        await self._async_change(short_name, address, raw_value)
 
         # update ok, we update the state (the data may have changed meanwhile)
         current = dict(self.data or {})

@@ -1,6 +1,6 @@
-var tt=Object.defineProperty;var st=Object.getOwnPropertyDescriptor;var h=(r,s,e,t)=>{for(var i=t>1?void 0:t?st(s,e):s,n=r.length-1,a;n>=0;n--)(a=r[n])&&(i=(t?a(s,e,i):a(i))||i);return t&&i&&tt(s,e,i),i};var X=globalThis,Y=X.ShadowRoot&&(X.ShadyCSS===void 0||X.ShadyCSS.nativeShadow)&&"adoptedStyleSheets"in Document.prototype&&"replace"in CSSStyleSheet.prototype,ae=Symbol(),ye=new WeakMap,z=class{constructor(s,e,t){if(this._$cssResult$=!0,t!==ae)throw Error("CSSResult is not constructable. Use `unsafeCSS` or `css` instead.");this.cssText=s,this.t=e}get styleSheet(){let s=this.o,e=this.t;if(Y&&s===void 0){let t=e!==void 0&&e.length===1;t&&(s=ye.get(e)),s===void 0&&((this.o=s=new CSSStyleSheet).replaceSync(this.cssText),t&&ye.set(e,s))}return s}toString(){return this.cssText}},xe=r=>new z(typeof r=="string"?r:r+"",void 0,ae),P=(r,...s)=>{let e=r.length===1?r[0]:s.reduce((t,i,n)=>t+(a=>{if(a._$cssResult$===!0)return a.cssText;if(typeof a=="number")return a;throw Error("Value passed to 'css' function must be a 'css' function result: "+a+". Use 'unsafeCSS' to pass non-literal values, but take care to ensure page security.")})(i)+r[n+1],r[0]);return new z(e,r,ae)},we=(r,s)=>{if(Y)r.adoptedStyleSheets=s.map(e=>e instanceof CSSStyleSheet?e:e.styleSheet);else for(let e of s){let t=document.createElement("style"),i=X.litNonce;i!==void 0&&t.setAttribute("nonce",i),t.textContent=e.cssText,r.appendChild(t)}},oe=Y?r=>r:r=>r instanceof CSSStyleSheet?(s=>{let e="";for(let t of s.cssRules)e+=t.cssText;return xe(e)})(r):r;var{is:it,defineProperty:nt,getOwnPropertyDescriptor:rt,getOwnPropertyNames:at,getOwnPropertySymbols:ot,getPrototypeOf:lt}=Object,ee=globalThis,Ae=ee.trustedTypes,dt=Ae?Ae.emptyScript:"",ct=ee.reactiveElementPolyfillSupport,B=(r,s)=>r,W={toAttribute(r,s){switch(s){case Boolean:r=r?dt:null;break;case Object:case Array:r=r==null?r:JSON.stringify(r)}return r},fromAttribute(r,s){let e=r;switch(s){case Boolean:e=r!==null;break;case Number:e=r===null?null:Number(r);break;case Object:case Array:try{e=JSON.parse(r)}catch{e=null}}return e}},te=(r,s)=>!it(r,s),Pe={attribute:!0,type:String,converter:W,reflect:!1,useDefault:!1,hasChanged:te};Symbol.metadata??=Symbol("metadata"),ee.litPropertyMetadata??=new WeakMap;var C=class extends HTMLElement{static addInitializer(s){this._$Ei(),(this.l??=[]).push(s)}static get observedAttributes(){return this.finalize(),this._$Eh&&[...this._$Eh.keys()]}static createProperty(s,e=Pe){if(e.state&&(e.attribute=!1),this._$Ei(),this.prototype.hasOwnProperty(s)&&((e=Object.create(e)).wrapped=!0),this.elementProperties.set(s,e),!e.noAccessor){let t=Symbol(),i=this.getPropertyDescriptor(s,t,e);i!==void 0&&nt(this.prototype,s,i)}}static getPropertyDescriptor(s,e,t){let{get:i,set:n}=rt(this.prototype,s)??{get(){return this[e]},set(a){this[e]=a}};return{get:i,set(a){let o=i?.call(this);n?.call(this,a),this.requestUpdate(s,o,t)},configurable:!0,enumerable:!0}}static getPropertyOptions(s){return this.elementProperties.get(s)??Pe}static _$Ei(){if(this.hasOwnProperty(B("elementProperties")))return;let s=lt(this);s.finalize(),s.l!==void 0&&(this.l=[...s.l]),this.elementProperties=new Map(s.elementProperties)}static finalize(){if(this.hasOwnProperty(B("finalized")))return;if(this.finalized=!0,this._$Ei(),this.hasOwnProperty(B("properties"))){let e=this.properties,t=[...at(e),...ot(e)];for(let i of t)this.createProperty(i,e[i])}let s=this[Symbol.metadata];if(s!==null){let e=litPropertyMetadata.get(s);if(e!==void 0)for(let[t,i]of e)this.elementProperties.set(t,i)}this._$Eh=new Map;for(let[e,t]of this.elementProperties){let i=this._$Eu(e,t);i!==void 0&&this._$Eh.set(i,e)}this.elementStyles=this.finalizeStyles(this.styles)}static finalizeStyles(s){let e=[];if(Array.isArray(s)){let t=new Set(s.flat(1/0).reverse());for(let i of t)e.unshift(oe(i))}else s!==void 0&&e.push(oe(s));return e}static _$Eu(s,e){let t=e.attribute;return t===!1?void 0:typeof t=="string"?t:typeof s=="string"?s.toLowerCase():void 0}constructor(){super(),this._$Ep=void 0,this.isUpdatePending=!1,this.hasUpdated=!1,this._$Em=null,this._$Ev()}_$Ev(){this._$ES=new Promise(s=>this.enableUpdating=s),this._$AL=new Map,this._$E_(),this.requestUpdate(),this.constructor.l?.forEach(s=>s(this))}addController(s){(this._$EO??=new Set).add(s),this.renderRoot!==void 0&&this.isConnected&&s.hostConnected?.()}removeController(s){this._$EO?.delete(s)}_$E_(){let s=new Map,e=this.constructor.elementProperties;for(let t of e.keys())this.hasOwnProperty(t)&&(s.set(t,this[t]),delete this[t]);s.size>0&&(this._$Ep=s)}createRenderRoot(){let s=this.shadowRoot??this.attachShadow(this.constructor.shadowRootOptions);return we(s,this.constructor.elementStyles),s}connectedCallback(){this.renderRoot??=this.createRenderRoot(),this.enableUpdating(!0),this._$EO?.forEach(s=>s.hostConnected?.())}enableUpdating(s){}disconnectedCallback(){this._$EO?.forEach(s=>s.hostDisconnected?.())}attributeChangedCallback(s,e,t){this._$AK(s,t)}_$ET(s,e){let t=this.constructor.elementProperties.get(s),i=this.constructor._$Eu(s,t);if(i!==void 0&&t.reflect===!0){let n=(t.converter?.toAttribute!==void 0?t.converter:W).toAttribute(e,t.type);this._$Em=s,n==null?this.removeAttribute(i):this.setAttribute(i,n),this._$Em=null}}_$AK(s,e){let t=this.constructor,i=t._$Eh.get(s);if(i!==void 0&&this._$Em!==i){let n=t.getPropertyOptions(i),a=typeof n.converter=="function"?{fromAttribute:n.converter}:n.converter?.fromAttribute!==void 0?n.converter:W;this._$Em=i;let o=a.fromAttribute(e,n.type);this[i]=o??this._$Ej?.get(i)??o,this._$Em=null}}requestUpdate(s,e,t,i=!1,n){if(s!==void 0){let a=this.constructor;if(i===!1&&(n=this[s]),t??=a.getPropertyOptions(s),!((t.hasChanged??te)(n,e)||t.useDefault&&t.reflect&&n===this._$Ej?.get(s)&&!this.hasAttribute(a._$Eu(s,t))))return;this.C(s,e,t)}this.isUpdatePending===!1&&(this._$ES=this._$EP())}C(s,e,{useDefault:t,reflect:i,wrapped:n},a){t&&!(this._$Ej??=new Map).has(s)&&(this._$Ej.set(s,a??e??this[s]),n!==!0||a!==void 0)||(this._$AL.has(s)||(this.hasUpdated||t||(e=void 0),this._$AL.set(s,e)),i===!0&&this._$Em!==s&&(this._$Eq??=new Set).add(s))}async _$EP(){this.isUpdatePending=!0;try{await this._$ES}catch(e){Promise.reject(e)}let s=this.scheduleUpdate();return s!=null&&await s,!this.isUpdatePending}scheduleUpdate(){return this.performUpdate()}performUpdate(){if(!this.isUpdatePending)return;if(!this.hasUpdated){if(this.renderRoot??=this.createRenderRoot(),this._$Ep){for(let[i,n]of this._$Ep)this[i]=n;this._$Ep=void 0}let t=this.constructor.elementProperties;if(t.size>0)for(let[i,n]of t){let{wrapped:a}=n,o=this[i];a!==!0||this._$AL.has(i)||o===void 0||this.C(i,void 0,n,o)}}let s=!1,e=this._$AL;try{s=this.shouldUpdate(e),s?(this.willUpdate(e),this._$EO?.forEach(t=>t.hostUpdate?.()),this.update(e)):this._$EM()}catch(t){throw s=!1,this._$EM(),t}s&&this._$AE(e)}willUpdate(s){}_$AE(s){this._$EO?.forEach(e=>e.hostUpdated?.()),this.hasUpdated||(this.hasUpdated=!0,this.firstUpdated(s)),this.updated(s)}_$EM(){this._$AL=new Map,this.isUpdatePending=!1}get updateComplete(){return this.getUpdateComplete()}getUpdateComplete(){return this._$ES}shouldUpdate(s){return!0}update(s){this._$Eq&&=this._$Eq.forEach(e=>this._$ET(e,this[e])),this._$EM()}updated(s){}firstUpdated(s){}};C.elementStyles=[],C.shadowRootOptions={mode:"open"},C[B("elementProperties")]=new Map,C[B("finalized")]=new Map,ct?.({ReactiveElement:C}),(ee.reactiveElementVersions??=[]).push("2.1.2");var ge=globalThis,Ee=r=>r,se=ge.trustedTypes,Se=se?se.createPolicy("lit-html",{createHTML:r=>r}):void 0,Re="$lit$",R=`lit$${Math.random().toFixed(9).slice(2)}$`,He="?"+R,pt=`<${He}>`,O=document,G=()=>O.createComment(""),V=r=>r===null||typeof r!="object"&&typeof r!="function",me=Array.isArray,ht=r=>me(r)||typeof r?.[Symbol.iterator]=="function",le=`[ 	
-\f\r]`,K=/<(?:(!--|\/[^a-zA-Z])|(\/?[a-zA-Z][^>\s]*)|(\/?$))/g,ke=/-->/g,Ce=/>/g,H=RegExp(`>|${le}(?:([^\\s"'>=/]+)(${le}*=${le}*(?:[^ 	
-\f\r"'\`<>=]|("|')|))|$)`,"g"),Te=/'/g,je=/"/g,Me=/^(?:script|style|textarea|title)$/i,_e=r=>(s,...e)=>({_$litType$:r,strings:s,values:e}),d=_e(1),fe=_e(2),jt=_e(3),L=Symbol.for("lit-noChange"),c=Symbol.for("lit-nothing"),Ne=new WeakMap,M=O.createTreeWalker(O,129);function Oe(r,s){if(!me(r)||!r.hasOwnProperty("raw"))throw Error("invalid template strings array");return Se!==void 0?Se.createHTML(s):s}var ut=(r,s)=>{let e=r.length-1,t=[],i,n=s===2?"<svg>":s===3?"<math>":"",a=K;for(let o=0;o<e;o++){let l=r[o],p,g,u=-1,A=0;for(;A<l.length&&(a.lastIndex=A,g=a.exec(l),g!==null);)A=a.lastIndex,a===K?g[1]==="!--"?a=ke:g[1]!==void 0?a=Ce:g[2]!==void 0?(Me.test(g[2])&&(i=RegExp("</"+g[2],"g")),a=H):g[3]!==void 0&&(a=H):a===H?g[0]===">"?(a=i??K,u=-1):g[1]===void 0?u=-2:(u=a.lastIndex-g[2].length,p=g[1],a=g[3]===void 0?H:g[3]==='"'?je:Te):a===je||a===Te?a=H:a===ke||a===Ce?a=K:(a=H,i=void 0);let y=a===H&&r[o+1].startsWith("/>")?" ":"";n+=a===K?l+pt:u>=0?(t.push(p),l.slice(0,u)+Re+l.slice(u)+R+y):l+R+(u===-2?o:y)}return[Oe(r,n+(r[e]||"<?>")+(s===2?"</svg>":s===3?"</math>":"")),t]},Z=class r{constructor({strings:s,_$litType$:e},t){let i;this.parts=[];let n=0,a=0,o=s.length-1,l=this.parts,[p,g]=ut(s,e);if(this.el=r.createElement(p,t),M.currentNode=this.el.content,e===2||e===3){let u=this.el.content.firstChild;u.replaceWith(...u.childNodes)}for(;(i=M.nextNode())!==null&&l.length<o;){if(i.nodeType===1){if(i.hasAttributes())for(let u of i.getAttributeNames())if(u.endsWith(Re)){let A=g[a++],y=i.getAttribute(u).split(R),U=/([.?@])?(.*)/.exec(A);l.push({type:1,index:n,name:U[2],strings:y,ctor:U[1]==="."?ce:U[1]==="?"?pe:U[1]==="@"?he:q}),i.removeAttribute(u)}else u.startsWith(R)&&(l.push({type:6,index:n}),i.removeAttribute(u));if(Me.test(i.tagName)){let u=i.textContent.split(R),A=u.length-1;if(A>0){i.textContent=se?se.emptyScript:"";for(let y=0;y<A;y++)i.append(u[y],G()),M.nextNode(),l.push({type:2,index:++n});i.append(u[A],G())}}}else if(i.nodeType===8)if(i.data===He)l.push({type:2,index:n});else{let u=-1;for(;(u=i.data.indexOf(R,u+1))!==-1;)l.push({type:7,index:n}),u+=R.length-1}n++}}static createElement(s,e){let t=O.createElement("template");return t.innerHTML=s,t}};function I(r,s,e=r,t){if(s===L)return s;let i=t!==void 0?e._$Co?.[t]:e._$Cl,n=V(s)?void 0:s._$litDirective$;return i?.constructor!==n&&(i?._$AO?.(!1),n===void 0?i=void 0:(i=new n(r),i._$AT(r,e,t)),t!==void 0?(e._$Co??=[])[t]=i:e._$Cl=i),i!==void 0&&(s=I(r,i._$AS(r,s.values),i,t)),s}var de=class{constructor(s,e){this._$AV=[],this._$AN=void 0,this._$AD=s,this._$AM=e}get parentNode(){return this._$AM.parentNode}get _$AU(){return this._$AM._$AU}u(s){let{el:{content:e},parts:t}=this._$AD,i=(s?.creationScope??O).importNode(e,!0);M.currentNode=i;let n=M.nextNode(),a=0,o=0,l=t[0];for(;l!==void 0;){if(a===l.index){let p;l.type===2?p=new J(n,n.nextSibling,this,s):l.type===1?p=new l.ctor(n,l.name,l.strings,this,s):l.type===6&&(p=new ue(n,this,s)),this._$AV.push(p),l=t[++o]}a!==l?.index&&(n=M.nextNode(),a++)}return M.currentNode=O,i}p(s){let e=0;for(let t of this._$AV)t!==void 0&&(t.strings!==void 0?(t._$AI(s,t,e),e+=t.strings.length-2):t._$AI(s[e])),e++}},J=class r{get _$AU(){return this._$AM?._$AU??this._$Cv}constructor(s,e,t,i){this.type=2,this._$AH=c,this._$AN=void 0,this._$AA=s,this._$AB=e,this._$AM=t,this.options=i,this._$Cv=i?.isConnected??!0}get parentNode(){let s=this._$AA.parentNode,e=this._$AM;return e!==void 0&&s?.nodeType===11&&(s=e.parentNode),s}get startNode(){return this._$AA}get endNode(){return this._$AB}_$AI(s,e=this){s=I(this,s,e),V(s)?s===c||s==null||s===""?(this._$AH!==c&&this._$AR(),this._$AH=c):s!==this._$AH&&s!==L&&this._(s):s._$litType$!==void 0?this.$(s):s.nodeType!==void 0?this.T(s):ht(s)?this.k(s):this._(s)}O(s){return this._$AA.parentNode.insertBefore(s,this._$AB)}T(s){this._$AH!==s&&(this._$AR(),this._$AH=this.O(s))}_(s){this._$AH!==c&&V(this._$AH)?this._$AA.nextSibling.data=s:this.T(O.createTextNode(s)),this._$AH=s}$(s){let{values:e,_$litType$:t}=s,i=typeof t=="number"?this._$AC(s):(t.el===void 0&&(t.el=Z.createElement(Oe(t.h,t.h[0]),this.options)),t);if(this._$AH?._$AD===i)this._$AH.p(e);else{let n=new de(i,this),a=n.u(this.options);n.p(e),this.T(a),this._$AH=n}}_$AC(s){let e=Ne.get(s.strings);return e===void 0&&Ne.set(s.strings,e=new Z(s)),e}k(s){me(this._$AH)||(this._$AH=[],this._$AR());let e=this._$AH,t,i=0;for(let n of s)i===e.length?e.push(t=new r(this.O(G()),this.O(G()),this,this.options)):t=e[i],t._$AI(n),i++;i<e.length&&(this._$AR(t&&t._$AB.nextSibling,i),e.length=i)}_$AR(s=this._$AA.nextSibling,e){for(this._$AP?.(!1,!0,e);s!==this._$AB;){let t=Ee(s).nextSibling;Ee(s).remove(),s=t}}setConnected(s){this._$AM===void 0&&(this._$Cv=s,this._$AP?.(s))}},q=class{get tagName(){return this.element.tagName}get _$AU(){return this._$AM._$AU}constructor(s,e,t,i,n){this.type=1,this._$AH=c,this._$AN=void 0,this.element=s,this.name=e,this._$AM=i,this.options=n,t.length>2||t[0]!==""||t[1]!==""?(this._$AH=Array(t.length-1).fill(new String),this.strings=t):this._$AH=c}_$AI(s,e=this,t,i){let n=this.strings,a=!1;if(n===void 0)s=I(this,s,e,0),a=!V(s)||s!==this._$AH&&s!==L,a&&(this._$AH=s);else{let o=s,l,p;for(s=n[0],l=0;l<n.length-1;l++)p=I(this,o[t+l],e,l),p===L&&(p=this._$AH[l]),a||=!V(p)||p!==this._$AH[l],p===c?s=c:s!==c&&(s+=(p??"")+n[l+1]),this._$AH[l]=p}a&&!i&&this.j(s)}j(s){s===c?this.element.removeAttribute(this.name):this.element.setAttribute(this.name,s??"")}},ce=class extends q{constructor(){super(...arguments),this.type=3}j(s){this.element[this.name]=s===c?void 0:s}},pe=class extends q{constructor(){super(...arguments),this.type=4}j(s){this.element.toggleAttribute(this.name,!!s&&s!==c)}},he=class extends q{constructor(s,e,t,i,n){super(s,e,t,i,n),this.type=5}_$AI(s,e=this){if((s=I(this,s,e,0)??c)===L)return;let t=this._$AH,i=s===c&&t!==c||s.capture!==t.capture||s.once!==t.once||s.passive!==t.passive,n=s!==c&&(t===c||i);i&&this.element.removeEventListener(this.name,this,t),n&&this.element.addEventListener(this.name,this,s),this._$AH=s}handleEvent(s){typeof this._$AH=="function"?this._$AH.call(this.options?.host??this.element,s):this._$AH.handleEvent(s)}},ue=class{constructor(s,e,t){this.element=s,this.type=6,this._$AN=void 0,this._$AM=e,this.options=t}get _$AU(){return this._$AM._$AU}_$AI(s){I(this,s)}};var gt=ge.litHtmlPolyfillSupport;gt?.(Z,J),(ge.litHtmlVersions??=[]).push("3.3.3");var Le=(r,s,e)=>{let t=e?.renderBefore??s,i=t._$litPart$;if(i===void 0){let n=e?.renderBefore??null;t._$litPart$=i=new J(s.insertBefore(G(),n),n,void 0,e??{})}return i._$AI(r),i};var be=globalThis,v=class extends C{constructor(){super(...arguments),this.renderOptions={host:this},this._$Do=void 0}createRenderRoot(){let s=super.createRenderRoot();return this.renderOptions.renderBefore??=s.firstChild,s}update(s){let e=this.render();this.hasUpdated||(this.renderOptions.isConnected=this.isConnected),super.update(s),this._$Do=Le(e,this.renderRoot,this.renderOptions)}connectedCallback(){super.connectedCallback(),this._$Do?.setConnected(!0)}disconnectedCallback(){super.disconnectedCallback(),this._$Do?.setConnected(!1)}render(){return L}};v._$litElement$=!0,v.finalized=!0,be.litElementHydrateSupport?.({LitElement:v});var mt=be.litElementPolyfillSupport;mt?.({LitElement:v});(be.litElementVersions??=[]).push("4.2.2");var _t={attribute:!0,type:String,converter:W,reflect:!1,hasChanged:te},ft=(r=_t,s,e)=>{let{kind:t,metadata:i}=e,n=globalThis.litPropertyMetadata.get(i);if(n===void 0&&globalThis.litPropertyMetadata.set(i,n=new Map),t==="setter"&&((r=Object.create(r)).wrapped=!0),n.set(e.name,r),t==="accessor"){let{name:a}=e;return{set(o){let l=s.get.call(this);s.set.call(this,o),this.requestUpdate(a,l,r,!0,o)},init(o){return o!==void 0&&this.C(a,void 0,r,o),o}}}if(t==="setter"){let{name:a}=e;return function(o){let l=this[a];s.call(this,o),this.requestUpdate(a,l,r,!0,o)}}throw Error("Unsupported decorator location: "+t)};function _(r){return(s,e)=>typeof e=="object"?ft(r,s,e):((t,i,n)=>{let a=i.hasOwnProperty(n);return i.constructor.createProperty(n,t),a?Object.getOwnPropertyDescriptor(i,n):void 0})(r,s,e)}function m(r){return _({...r,state:!0,attribute:!1})}var D=(r,s,e)=>(e.configurable=!0,e.enumerable=!0,Reflect.decorate&&typeof s!="object"&&Object.defineProperty(r,s,e),e);function De(r,s){return(e,t,i)=>{let n=a=>a.renderRoot?.querySelector(r)??null;if(s){let{get:a,set:o}=typeof t=="object"?e:i??(()=>{let l=Symbol();return{get(){return this[l]},set(p){this[l]=p}}})();return D(e,t,{get(){let l=a.call(this);return l===void 0&&(l=n(this),(l!==null||this.hasUpdated)&&o.call(this,l)),l}})}return D(e,t,{get(){return n(this)}})}}var bt="ta_cmi_pages";function $(r,s,e={}){return r.callWS({type:`${bt}/${s}`,...e})}var Ue=r=>$(r,"list_cmis"),Ie=(r,s)=>$(r,"get_nodes",{entry_id:s}),ve=(r,s,e,t)=>$(r,"get_groups",{entry_id:s,node:e,...t?{parent:t}:{}}),ie=(r,s,e,t,i=!1)=>$(r,"get_objects",{entry_id:s,node:e,group:t,cached:i}),qe=(r,s,e)=>$(r,"get_function_types",{entry_id:s,node:e}),Fe=(r,s,e,t,i,n,a=!1)=>$(r,"get_details",{entry_id:s,node:e,group:t,instance:i,...n?{section:n}:{},refresh:a}),ze=(r,s,e,t)=>$(r,"get_function_links",{entry_id:s,node:e,instance:t}),Be=(r,s,e,t)=>$(r,"get_function_type",{entry_id:s,node:e,instance:t}),We=(r,s,e)=>$(r,"refresh",{entry_id:s,node:e}),Ke=(r,s,e,t,i)=>$(r,"set_credentials",{entry_id:s,node:e,level:t,password:i}),Ge=(r,s)=>$(r,"list_pages",{entry_id:s}),$e=(r,s,e,t)=>$(r,"save_draft",{entry_id:s,page:e,...t}),Ve=(r,s,e)=>$(r,"discard_draft",{entry_id:s,page:e}),Ze=(r,s,e)=>$(r,"publish_page",{entry_id:s,page:e}),Je=(r,s,e)=>$(r,"delete_page",{entry_id:s,page:e});function b(r){return r.draft??{title:r.title,scan_interval:r.scan_interval,objects:r.objects}}function T(r,s){return r.node===s.node&&r.object_class===s.object_class&&r.instance===s.instance&&r.point===s.point}var Qe={"tab.devices":"Devices","tab.pages":"API pages","header.publish":"Publish","header.published":"{count} page(s) published.","header.dismiss":"Dismiss","common.loading":"Loading\u2026","common.refresh":"Read again","common.none":"None","common.cancel":"Cancel","cmi.not_loaded":"Not loaded","cmi.empty":"No C.M.I. is configured yet. Add one under Settings \u2192 Devices & services.","tree.can_id":"CAN {node}","tree.no_menu":"No x2 menu, not supported","tree.changed":"Configuration changed, read again","tree.later":"Later","tree.no_objects":"No used objects","tree.no_devices":"No devices found on the CAN bus","tree.select":"Select a device or an object in the tree.","tree.pair":"Output pair","details.summary":"Summary","details.settings":"All settings","details.values":"Values","details.no_value":"The current value is not available here","details.export":"Export","details.choose_page":"Choose a page\u2026","details.remove":"Remove from \u201C{page}\u201D","details.create_page":"Create page","details.new_page":"New page","details.new_page_name":"Name of the new page","details.writable":"Changeable","details.writable_hint":"Allows Home Assistant to change this value on the controller.","details.draft_hint":"Unpublished changes are waiting under API pages.","node.title":"Device","node.type":"Type","node.version":"Version","node.serial":"Serial number","node.credentials":"User level passwords","node.credentials_hint":"Optional. They give access to the settings pages of the controller. User level \u201CAnwender\u201D has no password. Stored unencrypted in Home Assistant.","node.level.fachmann":"Fachmann","node.level.experte":"Experte","node.stored":"Stored","node.save":"Check and save","node.remove":"Remove","node.refresh":"Read device again","pages.new":"New page","pages.device":"Open device","pages.designer":"TA-Designer page, read only","pages.generated":"Generated page","pages.draft":"Unpublished changes","pages.not_published":"Not published yet","pages.id":"Page ID {id}","pages.title":"Name","pages.interval":"Poll interval (seconds)","pages.objects":"Values","pages.no_objects":"No values yet. Add them from the Devices tab.","pages.description":"Name in Home Assistant","pages.publish":"Publish","pages.republish":"Upload again","pages.discard":"Discard changes","pages.delete":"Delete","pages.remove_object":"Remove","pages.confirm_delete":"Delete page \u201C{title}\u201D including its file on the C.M.I. and its entities?","pages.confirm_discard":"Discard the unpublished changes of \u201C{title}\u201D?","pages.published":"Published as page {id}.","pages.warnings":"The C.M.I. does not deliver these values: {keys}","pages.default_name":"New page","error.cannot_connect":"The C.M.I. cannot be reached.","error.auth_failed":"The C.M.I. rejected the login.","error.invalid_password":"The controller did not accept this password.","error.login_required":"This needs the Fachmann or Experte password, which you can store on the device in the tree.","error.not_found":"This item no longer exists. Read the device again.","error.foreign_page":"The file on the C.M.I. was not generated here, so it was not overwritten.","error.no_objects":"A page needs at least one value.","error.no_free_page_id":"There is no free page ID left.","error.page_unreadable":"The uploaded page delivers no values, the upload was undone.","error.invalid_object":"A value on this page is not valid.","error.invalid_title":"The page needs a name.","field.type":"Type","field.variable":"Measured variable","field.sensor":"Sensor","field.manual_by":"Manual mode changeable by","field.function_type":"Function","section.inputs":"Inputs","section.parameters":"Parameters","section.outputs":"Outputs","details.empty":"No values here.","details.complete":"Add what is missing","details.edit_name":"Edit name in Home Assistant: {name}","details.partly":"Partly","schedule.days":"Days","schedule.window":"Window {number}","schedule.begin":"Begin","schedule.end":"End","schedule.program":"Program {number}","schedule.program_all":"Whole program","schedule.hint":"These are 17 values. A time program rarely changes, so a long poll interval is enough for this page.","point.function_day":"Day {number}","point.function_input":"Input {number}","point.function_output":"Output {number}","point.function_parameter":"Parameter {number}","class.function":"Function","field.quantity":"Quantity","field.minimum":"Minimum","field.maximum":"Maximum","field.changeable_by":"Changeable by","field.source_node":"Node","field.source":"Source","field.source_object":"Object","point.measured_value":"Measured value","point.mode":"Mode","point.state":"Switching state","point.value":"Value","point.hours_total":"Operating hours","point.hours_today":"Operating hours today","class.input":"Input","class.output":"Output","class.fixed_value":"Fixed value","class.can_analog_input":"CAN analog input","class.can_digital_input":"CAN digital input","class.can_analog_output":"CAN analog output","class.can_digital_output":"CAN digital output","class.dl_input":"DL input","class.dl_output":"DL output","class.modbus_input":"Modbus input","class.modbus_output":"Modbus output"},vt={"tab.devices":"Ger\xE4te","tab.pages":"API-Pages","header.publish":"Ver\xF6ffentlichen","header.published":"{count} Page(s) ver\xF6ffentlicht.","header.dismiss":"Schlie\xDFen","common.loading":"Wird geladen\u2026","common.refresh":"Neu einlesen","common.none":"Keine","common.cancel":"Abbrechen","cmi.not_loaded":"Nicht geladen","cmi.empty":"Es ist noch keine C.M.I. eingerichtet. F\xFCge sie unter Einstellungen \u2192 Ger\xE4te & Dienste hinzu.","tree.can_id":"CAN {node}","tree.no_menu":"Kein x2-Men\xFC, nicht unterst\xFCtzt","tree.changed":"Konfiguration ge\xE4ndert, neu einlesen","tree.later":"Sp\xE4ter","tree.no_objects":"Keine benutzten Objekte","tree.no_devices":"Keine Ger\xE4te am CAN-Bus gefunden","tree.select":"W\xE4hle im Baum ein Ger\xE4t oder ein Objekt aus.","tree.pair":"Ausgangspaar","details.summary":"Zusammenfassung","details.settings":"Alle Einstellungen","details.values":"Werte","details.no_value":"Der aktuelle Wert ist hier nicht verf\xFCgbar","details.export":"Exportieren","details.choose_page":"Page ausw\xE4hlen\u2026","details.remove":"Von \u201E{page}\u201C entfernen","details.create_page":"Page anlegen","details.new_page":"Neue Page","details.new_page_name":"Name der neuen Page","details.writable":"\xC4nderbar","details.writable_hint":"Erlaubt Home Assistant, diesen Wert am Regler zu \xE4ndern.","details.draft_hint":"Unver\xF6ffentlichte \xC4nderungen warten unter API-Pages.","node.title":"Ger\xE4t","node.type":"Typ","node.version":"Version","node.serial":"Seriennummer","node.credentials":"Passw\xF6rter der Benutzerebenen","node.credentials_hint":"Optional. Sie geben Zugriff auf die Einstellungsseiten des Reglers. Die Ebene \u201EAnwender\u201C hat kein Passwort. Die Speicherung in Home Assistant erfolgt unverschl\xFCsselt.","node.level.fachmann":"Fachmann","node.level.experte":"Experte","node.stored":"Hinterlegt","node.save":"Pr\xFCfen und speichern","node.remove":"Entfernen","node.refresh":"Ger\xE4t neu einlesen","pages.new":"Neue Page","pages.device":"Ger\xE4t \xF6ffnen","pages.designer":"TA-Designer-Page, nur lesbar","pages.generated":"Erzeugte Page","pages.draft":"Unver\xF6ffentlichte \xC4nderungen","pages.not_published":"Noch nicht ver\xF6ffentlicht","pages.id":"Page-ID {id}","pages.title":"Name","pages.interval":"Abfrageintervall (Sekunden)","pages.objects":"Werte","pages.no_objects":"Noch keine Werte. F\xFCge sie im Tab Ger\xE4te hinzu.","pages.description":"Name in Home Assistant","pages.publish":"Ver\xF6ffentlichen","pages.republish":"Erneut hochladen","pages.discard":"\xC4nderungen verwerfen","pages.delete":"L\xF6schen","pages.remove_object":"Entfernen","pages.confirm_delete":"Page \u201E{title}\u201C samt Datei auf der C.M.I. und Entit\xE4ten l\xF6schen?","pages.confirm_discard":"Unver\xF6ffentlichte \xC4nderungen von \u201E{title}\u201C verwerfen?","pages.published":"Als Page {id} ver\xF6ffentlicht.","pages.warnings":"Diese Werte liefert die C.M.I. nicht: {keys}","pages.default_name":"Neue Page","error.cannot_connect":"Die C.M.I. ist nicht erreichbar.","error.auth_failed":"Die C.M.I. hat die Anmeldung abgelehnt.","error.invalid_password":"Der Regler hat dieses Passwort nicht akzeptiert.","error.login_required":"Daf\xFCr wird das Fachmann- oder Experte-Passwort gebraucht. Du kannst es beim Ger\xE4t im Baum hinterlegen.","error.not_found":"Dieser Eintrag existiert nicht mehr. Lies das Ger\xE4t neu ein.","error.foreign_page":"Die Datei auf der C.M.I. wurde nicht hier erzeugt und deshalb nicht \xFCberschrieben.","error.no_objects":"Eine Page braucht mindestens einen Wert.","error.no_free_page_id":"Es ist keine Page-ID mehr frei.","error.page_unreadable":"Die hochgeladene Page liefert keine Werte, der Upload wurde r\xFCckg\xE4ngig gemacht.","error.invalid_object":"Ein Wert auf dieser Page ist ung\xFCltig.","error.invalid_title":"Die Page braucht einen Namen.","field.type":"Typ","field.variable":"Messgr\xF6\xDFe","field.sensor":"Sensor","field.manual_by":"Handbetrieb \xE4nderbar durch","field.function_type":"Funktion","section.inputs":"Eing\xE4nge","section.parameters":"Parameter","section.outputs":"Ausg\xE4nge","details.empty":"Hier gibt es keine Werte.","details.complete":"Fehlendes erg\xE4nzen","details.edit_name":"Name in Home Assistant bearbeiten: {name}","details.partly":"Teilweise","schedule.days":"Tage","schedule.window":"Fenster {number}","schedule.begin":"Beginn","schedule.end":"Ende","schedule.program":"Programm {number}","schedule.program_all":"Ganzes Programm","schedule.hint":"Das sind 17 Werte. Ein Zeitprogramm \xE4ndert sich selten, f\xFCr diese Page reicht ein langes Abfrageintervall.","point.function_day":"Tag {number}","point.function_input":"Eingang {number}","point.function_output":"Ausgang {number}","point.function_parameter":"Parameter {number}","class.function":"Funktion","field.quantity":"Gr\xF6\xDFe","field.minimum":"Minimum","field.maximum":"Maximum","field.changeable_by":"\xC4nderbar durch","field.source_node":"Knoten","field.source":"Quelle","field.source_object":"Objekt","point.measured_value":"Messwert","point.mode":"Modus","point.state":"Schaltzustand","point.value":"Wert","point.hours_total":"Betriebsstunden","point.hours_today":"Betriebsstunden heute","class.input":"Eingang","class.output":"Ausgang","class.fixed_value":"Fixwert","class.can_analog_input":"CAN-Analogeingang","class.can_digital_input":"CAN-Digitaleingang","class.can_analog_output":"CAN-Analogausgang","class.can_digital_output":"CAN-Digitalausgang","class.dl_input":"DL-Eingang","class.dl_output":"DL-Ausgang","class.modbus_input":"Modbus-Eingang","class.modbus_output":"Modbus-Ausgang"};function j(r){let s=r.toLowerCase().startsWith("de")?vt:Qe;return(e,t={})=>Object.entries(t).reduce((i,[n,a])=>i.replaceAll(`{${n}}`,String(a)),s[e])}function w(r,s){let{code:e,message:t}=s,i=`error.${e}`;return i in Qe?r(i):t??String(s)}function ne(r,s,e){let t=/^([iopd])(.+)$/.exec(e);return s==="function"&&t?r({i:"point.function_input",o:"point.function_output",p:"point.function_parameter",d:"point.function_day"}[t[1]],{number:t[2]}):s.endsWith("input")&&e==="value"?r("point.measured_value"):r(`point.${e}`)}var N=P`
+var st=Object.defineProperty;var it=Object.getOwnPropertyDescriptor;var h=(a,i,e,t)=>{for(var s=t>1?void 0:t?it(i,e):i,n=a.length-1,r;n>=0;n--)(r=a[n])&&(s=(t?r(i,e,s):r(s))||s);return t&&s&&st(i,e,s),s};var X=globalThis,Y=X.ShadowRoot&&(X.ShadyCSS===void 0||X.ShadyCSS.nativeShadow)&&"adoptedStyleSheets"in Document.prototype&&"replace"in CSSStyleSheet.prototype,ae=Symbol(),xe=new WeakMap,B=class{constructor(i,e,t){if(this._$cssResult$=!0,t!==ae)throw Error("CSSResult is not constructable. Use `unsafeCSS` or `css` instead.");this.cssText=i,this.t=e}get styleSheet(){let i=this.o,e=this.t;if(Y&&i===void 0){let t=e!==void 0&&e.length===1;t&&(i=xe.get(e)),i===void 0&&((this.o=i=new CSSStyleSheet).replaceSync(this.cssText),t&&xe.set(e,i))}return i}toString(){return this.cssText}},we=a=>new B(typeof a=="string"?a:a+"",void 0,ae),P=(a,...i)=>{let e=a.length===1?a[0]:i.reduce((t,s,n)=>t+(r=>{if(r._$cssResult$===!0)return r.cssText;if(typeof r=="number")return r;throw Error("Value passed to 'css' function must be a 'css' function result: "+r+". Use 'unsafeCSS' to pass non-literal values, but take care to ensure page security.")})(s)+a[n+1],a[0]);return new B(e,a,ae)},Ae=(a,i)=>{if(Y)a.adoptedStyleSheets=i.map(e=>e instanceof CSSStyleSheet?e:e.styleSheet);else for(let e of i){let t=document.createElement("style"),s=X.litNonce;s!==void 0&&t.setAttribute("nonce",s),t.textContent=e.cssText,a.appendChild(t)}},oe=Y?a=>a:a=>a instanceof CSSStyleSheet?(i=>{let e="";for(let t of i.cssRules)e+=t.cssText;return we(e)})(a):a;var{is:nt,defineProperty:rt,getOwnPropertyDescriptor:at,getOwnPropertyNames:ot,getOwnPropertySymbols:lt,getPrototypeOf:dt}=Object,ee=globalThis,Pe=ee.trustedTypes,ct=Pe?Pe.emptyScript:"",pt=ee.reactiveElementPolyfillSupport,W=(a,i)=>a,K={toAttribute(a,i){switch(i){case Boolean:a=a?ct:null;break;case Object:case Array:a=a==null?a:JSON.stringify(a)}return a},fromAttribute(a,i){let e=a;switch(i){case Boolean:e=a!==null;break;case Number:e=a===null?null:Number(a);break;case Object:case Array:try{e=JSON.parse(a)}catch{e=null}}return e}},te=(a,i)=>!nt(a,i),Ee={attribute:!0,type:String,converter:K,reflect:!1,useDefault:!1,hasChanged:te};Symbol.metadata??=Symbol("metadata"),ee.litPropertyMetadata??=new WeakMap;var j=class extends HTMLElement{static addInitializer(i){this._$Ei(),(this.l??=[]).push(i)}static get observedAttributes(){return this.finalize(),this._$Eh&&[...this._$Eh.keys()]}static createProperty(i,e=Ee){if(e.state&&(e.attribute=!1),this._$Ei(),this.prototype.hasOwnProperty(i)&&((e=Object.create(e)).wrapped=!0),this.elementProperties.set(i,e),!e.noAccessor){let t=Symbol(),s=this.getPropertyDescriptor(i,t,e);s!==void 0&&rt(this.prototype,i,s)}}static getPropertyDescriptor(i,e,t){let{get:s,set:n}=at(this.prototype,i)??{get(){return this[e]},set(r){this[e]=r}};return{get:s,set(r){let o=s?.call(this);n?.call(this,r),this.requestUpdate(i,o,t)},configurable:!0,enumerable:!0}}static getPropertyOptions(i){return this.elementProperties.get(i)??Ee}static _$Ei(){if(this.hasOwnProperty(W("elementProperties")))return;let i=dt(this);i.finalize(),i.l!==void 0&&(this.l=[...i.l]),this.elementProperties=new Map(i.elementProperties)}static finalize(){if(this.hasOwnProperty(W("finalized")))return;if(this.finalized=!0,this._$Ei(),this.hasOwnProperty(W("properties"))){let e=this.properties,t=[...ot(e),...lt(e)];for(let s of t)this.createProperty(s,e[s])}let i=this[Symbol.metadata];if(i!==null){let e=litPropertyMetadata.get(i);if(e!==void 0)for(let[t,s]of e)this.elementProperties.set(t,s)}this._$Eh=new Map;for(let[e,t]of this.elementProperties){let s=this._$Eu(e,t);s!==void 0&&this._$Eh.set(s,e)}this.elementStyles=this.finalizeStyles(this.styles)}static finalizeStyles(i){let e=[];if(Array.isArray(i)){let t=new Set(i.flat(1/0).reverse());for(let s of t)e.unshift(oe(s))}else i!==void 0&&e.push(oe(i));return e}static _$Eu(i,e){let t=e.attribute;return t===!1?void 0:typeof t=="string"?t:typeof i=="string"?i.toLowerCase():void 0}constructor(){super(),this._$Ep=void 0,this.isUpdatePending=!1,this.hasUpdated=!1,this._$Em=null,this._$Ev()}_$Ev(){this._$ES=new Promise(i=>this.enableUpdating=i),this._$AL=new Map,this._$E_(),this.requestUpdate(),this.constructor.l?.forEach(i=>i(this))}addController(i){(this._$EO??=new Set).add(i),this.renderRoot!==void 0&&this.isConnected&&i.hostConnected?.()}removeController(i){this._$EO?.delete(i)}_$E_(){let i=new Map,e=this.constructor.elementProperties;for(let t of e.keys())this.hasOwnProperty(t)&&(i.set(t,this[t]),delete this[t]);i.size>0&&(this._$Ep=i)}createRenderRoot(){let i=this.shadowRoot??this.attachShadow(this.constructor.shadowRootOptions);return Ae(i,this.constructor.elementStyles),i}connectedCallback(){this.renderRoot??=this.createRenderRoot(),this.enableUpdating(!0),this._$EO?.forEach(i=>i.hostConnected?.())}enableUpdating(i){}disconnectedCallback(){this._$EO?.forEach(i=>i.hostDisconnected?.())}attributeChangedCallback(i,e,t){this._$AK(i,t)}_$ET(i,e){let t=this.constructor.elementProperties.get(i),s=this.constructor._$Eu(i,t);if(s!==void 0&&t.reflect===!0){let n=(t.converter?.toAttribute!==void 0?t.converter:K).toAttribute(e,t.type);this._$Em=i,n==null?this.removeAttribute(s):this.setAttribute(s,n),this._$Em=null}}_$AK(i,e){let t=this.constructor,s=t._$Eh.get(i);if(s!==void 0&&this._$Em!==s){let n=t.getPropertyOptions(s),r=typeof n.converter=="function"?{fromAttribute:n.converter}:n.converter?.fromAttribute!==void 0?n.converter:K;this._$Em=s;let o=r.fromAttribute(e,n.type);this[s]=o??this._$Ej?.get(s)??o,this._$Em=null}}requestUpdate(i,e,t,s=!1,n){if(i!==void 0){let r=this.constructor;if(s===!1&&(n=this[i]),t??=r.getPropertyOptions(i),!((t.hasChanged??te)(n,e)||t.useDefault&&t.reflect&&n===this._$Ej?.get(i)&&!this.hasAttribute(r._$Eu(i,t))))return;this.C(i,e,t)}this.isUpdatePending===!1&&(this._$ES=this._$EP())}C(i,e,{useDefault:t,reflect:s,wrapped:n},r){t&&!(this._$Ej??=new Map).has(i)&&(this._$Ej.set(i,r??e??this[i]),n!==!0||r!==void 0)||(this._$AL.has(i)||(this.hasUpdated||t||(e=void 0),this._$AL.set(i,e)),s===!0&&this._$Em!==i&&(this._$Eq??=new Set).add(i))}async _$EP(){this.isUpdatePending=!0;try{await this._$ES}catch(e){Promise.reject(e)}let i=this.scheduleUpdate();return i!=null&&await i,!this.isUpdatePending}scheduleUpdate(){return this.performUpdate()}performUpdate(){if(!this.isUpdatePending)return;if(!this.hasUpdated){if(this.renderRoot??=this.createRenderRoot(),this._$Ep){for(let[s,n]of this._$Ep)this[s]=n;this._$Ep=void 0}let t=this.constructor.elementProperties;if(t.size>0)for(let[s,n]of t){let{wrapped:r}=n,o=this[s];r!==!0||this._$AL.has(s)||o===void 0||this.C(s,void 0,n,o)}}let i=!1,e=this._$AL;try{i=this.shouldUpdate(e),i?(this.willUpdate(e),this._$EO?.forEach(t=>t.hostUpdate?.()),this.update(e)):this._$EM()}catch(t){throw i=!1,this._$EM(),t}i&&this._$AE(e)}willUpdate(i){}_$AE(i){this._$EO?.forEach(e=>e.hostUpdated?.()),this.hasUpdated||(this.hasUpdated=!0,this.firstUpdated(i)),this.updated(i)}_$EM(){this._$AL=new Map,this.isUpdatePending=!1}get updateComplete(){return this.getUpdateComplete()}getUpdateComplete(){return this._$ES}shouldUpdate(i){return!0}update(i){this._$Eq&&=this._$Eq.forEach(e=>this._$ET(e,this[e])),this._$EM()}updated(i){}firstUpdated(i){}};j.elementStyles=[],j.shadowRootOptions={mode:"open"},j[W("elementProperties")]=new Map,j[W("finalized")]=new Map,pt?.({ReactiveElement:j}),(ee.reactiveElementVersions??=[]).push("2.1.2");var ge=globalThis,Se=a=>a,se=ge.trustedTypes,ke=se?se.createPolicy("lit-html",{createHTML:a=>a}):void 0,He="$lit$",O=`lit$${Math.random().toFixed(9).slice(2)}$`,Oe="?"+O,ht=`<${Oe}>`,U=document,V=()=>U.createComment(""),Z=a=>a===null||typeof a!="object"&&typeof a!="function",me=Array.isArray,ut=a=>me(a)||typeof a?.[Symbol.iterator]=="function",le=`[ 	
+\f\r]`,G=/<(?:(!--|\/[^a-zA-Z])|(\/?[a-zA-Z][^>\s]*)|(\/?$))/g,Ce=/-->/g,je=/>/g,L=RegExp(`>|${le}(?:([^\\s"'>=/]+)(${le}*=${le}*(?:[^ 	
+\f\r"'\`<>=]|("|')|))|$)`,"g"),Te=/'/g,Re=/"/g,Me=/^(?:script|style|textarea|title)$/i,_e=a=>(i,...e)=>({_$litType$:a,strings:i,values:e}),d=_e(1),fe=_e(2),Nt=_e(3),I=Symbol.for("lit-noChange"),p=Symbol.for("lit-nothing"),Ne=new WeakMap,D=U.createTreeWalker(U,129);function Le(a,i){if(!me(a)||!a.hasOwnProperty("raw"))throw Error("invalid template strings array");return ke!==void 0?ke.createHTML(i):i}var gt=(a,i)=>{let e=a.length-1,t=[],s,n=i===2?"<svg>":i===3?"<math>":"",r=G;for(let o=0;o<e;o++){let l=a[o],c,g,u=-1,v=0;for(;v<l.length&&(r.lastIndex=v,g=r.exec(l),g!==null);)v=r.lastIndex,r===G?g[1]==="!--"?r=Ce:g[1]!==void 0?r=je:g[2]!==void 0?(Me.test(g[2])&&(s=RegExp("</"+g[2],"g")),r=L):g[3]!==void 0&&(r=L):r===L?g[0]===">"?(r=s??G,u=-1):g[1]===void 0?u=-2:(u=r.lastIndex-g[2].length,c=g[1],r=g[3]===void 0?L:g[3]==='"'?Re:Te):r===Re||r===Te?r=L:r===Ce||r===je?r=G:(r=L,s=void 0);let E=r===L&&a[o+1].startsWith("/>")?" ":"";n+=r===G?l+ht:u>=0?(t.push(c),l.slice(0,u)+He+l.slice(u)+O+E):l+O+(u===-2?o:E)}return[Le(a,n+(a[e]||"<?>")+(i===2?"</svg>":i===3?"</math>":"")),t]},J=class a{constructor({strings:i,_$litType$:e},t){let s;this.parts=[];let n=0,r=0,o=i.length-1,l=this.parts,[c,g]=gt(i,e);if(this.el=a.createElement(c,t),D.currentNode=this.el.content,e===2||e===3){let u=this.el.content.firstChild;u.replaceWith(...u.childNodes)}for(;(s=D.nextNode())!==null&&l.length<o;){if(s.nodeType===1){if(s.hasAttributes())for(let u of s.getAttributeNames())if(u.endsWith(He)){let v=g[r++],E=s.getAttribute(u).split(O),k=/([.?@])?(.*)/.exec(v);l.push({type:1,index:n,name:k[2],strings:E,ctor:k[1]==="."?ce:k[1]==="?"?pe:k[1]==="@"?he:z}),s.removeAttribute(u)}else u.startsWith(O)&&(l.push({type:6,index:n}),s.removeAttribute(u));if(Me.test(s.tagName)){let u=s.textContent.split(O),v=u.length-1;if(v>0){s.textContent=se?se.emptyScript:"";for(let E=0;E<v;E++)s.append(u[E],V()),D.nextNode(),l.push({type:2,index:++n});s.append(u[v],V())}}}else if(s.nodeType===8)if(s.data===Oe)l.push({type:2,index:n});else{let u=-1;for(;(u=s.data.indexOf(O,u+1))!==-1;)l.push({type:7,index:n}),u+=O.length-1}n++}}static createElement(i,e){let t=U.createElement("template");return t.innerHTML=i,t}};function q(a,i,e=a,t){if(i===I)return i;let s=t!==void 0?e._$Co?.[t]:e._$Cl,n=Z(i)?void 0:i._$litDirective$;return s?.constructor!==n&&(s?._$AO?.(!1),n===void 0?s=void 0:(s=new n(a),s._$AT(a,e,t)),t!==void 0?(e._$Co??=[])[t]=s:e._$Cl=s),s!==void 0&&(i=q(a,s._$AS(a,i.values),s,t)),i}var de=class{constructor(i,e){this._$AV=[],this._$AN=void 0,this._$AD=i,this._$AM=e}get parentNode(){return this._$AM.parentNode}get _$AU(){return this._$AM._$AU}u(i){let{el:{content:e},parts:t}=this._$AD,s=(i?.creationScope??U).importNode(e,!0);D.currentNode=s;let n=D.nextNode(),r=0,o=0,l=t[0];for(;l!==void 0;){if(r===l.index){let c;l.type===2?c=new Q(n,n.nextSibling,this,i):l.type===1?c=new l.ctor(n,l.name,l.strings,this,i):l.type===6&&(c=new ue(n,this,i)),this._$AV.push(c),l=t[++o]}r!==l?.index&&(n=D.nextNode(),r++)}return D.currentNode=U,s}p(i){let e=0;for(let t of this._$AV)t!==void 0&&(t.strings!==void 0?(t._$AI(i,t,e),e+=t.strings.length-2):t._$AI(i[e])),e++}},Q=class a{get _$AU(){return this._$AM?._$AU??this._$Cv}constructor(i,e,t,s){this.type=2,this._$AH=p,this._$AN=void 0,this._$AA=i,this._$AB=e,this._$AM=t,this.options=s,this._$Cv=s?.isConnected??!0}get parentNode(){let i=this._$AA.parentNode,e=this._$AM;return e!==void 0&&i?.nodeType===11&&(i=e.parentNode),i}get startNode(){return this._$AA}get endNode(){return this._$AB}_$AI(i,e=this){i=q(this,i,e),Z(i)?i===p||i==null||i===""?(this._$AH!==p&&this._$AR(),this._$AH=p):i!==this._$AH&&i!==I&&this._(i):i._$litType$!==void 0?this.$(i):i.nodeType!==void 0?this.T(i):ut(i)?this.k(i):this._(i)}O(i){return this._$AA.parentNode.insertBefore(i,this._$AB)}T(i){this._$AH!==i&&(this._$AR(),this._$AH=this.O(i))}_(i){this._$AH!==p&&Z(this._$AH)?this._$AA.nextSibling.data=i:this.T(U.createTextNode(i)),this._$AH=i}$(i){let{values:e,_$litType$:t}=i,s=typeof t=="number"?this._$AC(i):(t.el===void 0&&(t.el=J.createElement(Le(t.h,t.h[0]),this.options)),t);if(this._$AH?._$AD===s)this._$AH.p(e);else{let n=new de(s,this),r=n.u(this.options);n.p(e),this.T(r),this._$AH=n}}_$AC(i){let e=Ne.get(i.strings);return e===void 0&&Ne.set(i.strings,e=new J(i)),e}k(i){me(this._$AH)||(this._$AH=[],this._$AR());let e=this._$AH,t,s=0;for(let n of i)s===e.length?e.push(t=new a(this.O(V()),this.O(V()),this,this.options)):t=e[s],t._$AI(n),s++;s<e.length&&(this._$AR(t&&t._$AB.nextSibling,s),e.length=s)}_$AR(i=this._$AA.nextSibling,e){for(this._$AP?.(!1,!0,e);i!==this._$AB;){let t=Se(i).nextSibling;Se(i).remove(),i=t}}setConnected(i){this._$AM===void 0&&(this._$Cv=i,this._$AP?.(i))}},z=class{get tagName(){return this.element.tagName}get _$AU(){return this._$AM._$AU}constructor(i,e,t,s,n){this.type=1,this._$AH=p,this._$AN=void 0,this.element=i,this.name=e,this._$AM=s,this.options=n,t.length>2||t[0]!==""||t[1]!==""?(this._$AH=Array(t.length-1).fill(new String),this.strings=t):this._$AH=p}_$AI(i,e=this,t,s){let n=this.strings,r=!1;if(n===void 0)i=q(this,i,e,0),r=!Z(i)||i!==this._$AH&&i!==I,r&&(this._$AH=i);else{let o=i,l,c;for(i=n[0],l=0;l<n.length-1;l++)c=q(this,o[t+l],e,l),c===I&&(c=this._$AH[l]),r||=!Z(c)||c!==this._$AH[l],c===p?i=p:i!==p&&(i+=(c??"")+n[l+1]),this._$AH[l]=c}r&&!s&&this.j(i)}j(i){i===p?this.element.removeAttribute(this.name):this.element.setAttribute(this.name,i??"")}},ce=class extends z{constructor(){super(...arguments),this.type=3}j(i){this.element[this.name]=i===p?void 0:i}},pe=class extends z{constructor(){super(...arguments),this.type=4}j(i){this.element.toggleAttribute(this.name,!!i&&i!==p)}},he=class extends z{constructor(i,e,t,s,n){super(i,e,t,s,n),this.type=5}_$AI(i,e=this){if((i=q(this,i,e,0)??p)===I)return;let t=this._$AH,s=i===p&&t!==p||i.capture!==t.capture||i.once!==t.once||i.passive!==t.passive,n=i!==p&&(t===p||s);s&&this.element.removeEventListener(this.name,this,t),n&&this.element.addEventListener(this.name,this,i),this._$AH=i}handleEvent(i){typeof this._$AH=="function"?this._$AH.call(this.options?.host??this.element,i):this._$AH.handleEvent(i)}},ue=class{constructor(i,e,t){this.element=i,this.type=6,this._$AN=void 0,this._$AM=e,this.options=t}get _$AU(){return this._$AM._$AU}_$AI(i){q(this,i)}};var mt=ge.litHtmlPolyfillSupport;mt?.(J,Q),(ge.litHtmlVersions??=[]).push("3.3.3");var De=(a,i,e)=>{let t=e?.renderBefore??i,s=t._$litPart$;if(s===void 0){let n=e?.renderBefore??null;t._$litPart$=s=new Q(i.insertBefore(V(),n),n,void 0,e??{})}return s._$AI(a),s};var be=globalThis,$=class extends j{constructor(){super(...arguments),this.renderOptions={host:this},this._$Do=void 0}createRenderRoot(){let i=super.createRenderRoot();return this.renderOptions.renderBefore??=i.firstChild,i}update(i){let e=this.render();this.hasUpdated||(this.renderOptions.isConnected=this.isConnected),super.update(i),this._$Do=De(e,this.renderRoot,this.renderOptions)}connectedCallback(){super.connectedCallback(),this._$Do?.setConnected(!0)}disconnectedCallback(){super.disconnectedCallback(),this._$Do?.setConnected(!1)}render(){return I}};$._$litElement$=!0,$.finalized=!0,be.litElementHydrateSupport?.({LitElement:$});var _t=be.litElementPolyfillSupport;_t?.({LitElement:$});(be.litElementVersions??=[]).push("4.2.2");var ft={attribute:!0,type:String,converter:K,reflect:!1,hasChanged:te},bt=(a=ft,i,e)=>{let{kind:t,metadata:s}=e,n=globalThis.litPropertyMetadata.get(s);if(n===void 0&&globalThis.litPropertyMetadata.set(s,n=new Map),t==="setter"&&((a=Object.create(a)).wrapped=!0),n.set(e.name,a),t==="accessor"){let{name:r}=e;return{set(o){let l=i.get.call(this);i.set.call(this,o),this.requestUpdate(r,l,a,!0,o)},init(o){return o!==void 0&&this.C(r,void 0,a,o),o}}}if(t==="setter"){let{name:r}=e;return function(o){let l=this[r];i.call(this,o),this.requestUpdate(r,l,a,!0,o)}}throw Error("Unsupported decorator location: "+t)};function _(a){return(i,e)=>typeof e=="object"?bt(a,i,e):((t,s,n)=>{let r=s.hasOwnProperty(n);return s.constructor.createProperty(n,t),r?Object.getOwnPropertyDescriptor(s,n):void 0})(a,i,e)}function m(a){return _({...a,state:!0,attribute:!1})}var F=(a,i,e)=>(e.configurable=!0,e.enumerable=!0,Reflect.decorate&&typeof i!="object"&&Object.defineProperty(a,i,e),e);function Ue(a,i){return(e,t,s)=>{let n=r=>r.renderRoot?.querySelector(a)??null;if(i){let{get:r,set:o}=typeof t=="object"?e:s??(()=>{let l=Symbol();return{get(){return this[l]},set(c){this[l]=c}}})();return F(e,t,{get(){let l=r.call(this);return l===void 0&&(l=n(this),(l!==null||this.hasUpdated)&&o.call(this,l)),l}})}return F(e,t,{get(){return n(this)}})}}var vt="ta_cmi_pages";function y(a,i,e={}){return a.callWS({type:`${vt}/${i}`,...e})}var Ie=a=>y(a,"list_cmis"),Fe=(a,i)=>y(a,"get_nodes",{entry_id:i}),ve=(a,i,e,t)=>y(a,"get_groups",{entry_id:i,node:e,...t?{parent:t}:{}}),ie=(a,i,e,t,s=!1)=>y(a,"get_objects",{entry_id:i,node:e,group:t,cached:s}),qe=(a,i,e)=>y(a,"get_function_types",{entry_id:i,node:e}),ze=(a,i,e,t,s,n,r=!1)=>y(a,"get_details",{entry_id:i,node:e,group:t,instance:s,...n?{section:n}:{},refresh:r}),Be=(a,i,e,t)=>y(a,"get_function_links",{entry_id:i,node:e,instance:t}),We=(a,i,e,t)=>y(a,"get_function_type",{entry_id:i,node:e,instance:t}),Ke=(a,i,e)=>y(a,"refresh",{entry_id:i,node:e}),Ge=(a,i,e,t,s)=>y(a,"set_credentials",{entry_id:i,node:e,level:t,password:s}),Ve=(a,i)=>y(a,"list_pages",{entry_id:i}),$e=(a,i,e,t)=>y(a,"save_draft",{entry_id:i,page:e,...t}),Ze=(a,i,e)=>y(a,"discard_draft",{entry_id:i,page:e}),Je=(a,i,e)=>y(a,"publish_page",{entry_id:i,page:e}),Qe=(a,i,e)=>y(a,"delete_page",{entry_id:i,page:e});function b(a){return a.draft??{title:a.title,scan_interval:a.scan_interval,objects:a.objects}}function T(a,i){return a.node===i.node&&a.object_class===i.object_class&&a.instance===i.instance&&a.point===i.point}var Xe={"tab.devices":"Devices","tab.pages":"API pages","header.publish":"Publish","header.published":"{count} page(s) published.","header.dismiss":"Dismiss","common.loading":"Loading\u2026","common.refresh":"Read again","common.none":"None","common.cancel":"Cancel","cmi.not_loaded":"Not loaded","cmi.empty":"No C.M.I. is configured yet. Add one under Settings \u2192 Devices & services.","tree.can_id":"CAN {node}","tree.no_menu":"No x2 menu, not supported","tree.changed":"Configuration changed, read again","tree.later":"Later","tree.no_objects":"No used objects","tree.no_devices":"No devices found on the CAN bus","tree.select":"Select a device or an object in the tree.","tree.pair":"Output pair","details.summary":"Summary","details.settings":"All settings","details.values":"Values","details.no_value":"The current value is not available here","details.export":"Export","details.choose_page":"Choose a page\u2026","details.remove":"Remove from \u201C{page}\u201D","details.create_page":"Create page","details.new_page":"New page","details.new_page_name":"Name of the new page","details.writable":"Changeable","details.writable_hint":"Allows Home Assistant to change this value on the controller.","details.draft_hint":"Unpublished changes are waiting under API pages.","node.title":"Device","node.type":"Type","node.version":"Version","node.serial":"Serial number","node.credentials":"User level passwords","node.credentials_hint":"Optional. They give access to the settings pages of the controller. User level \u201CAnwender\u201D has no password. Stored unencrypted in Home Assistant.","node.level.fachmann":"Fachmann","node.level.experte":"Experte","node.stored":"Stored","node.save":"Check and save","node.remove":"Remove","node.refresh":"Read device again","pages.new":"New page","pages.device":"Open device","pages.designer":"TA-Designer page, read only","pages.generated":"Generated page","pages.draft":"Unpublished changes","pages.not_published":"Not published yet","pages.id":"Page ID {id}","pages.title":"Name","pages.interval":"Poll interval (seconds)","pages.objects":"Values","pages.no_objects":"No values yet. Add them from the Devices tab.","pages.description":"Name in Home Assistant","pages.publish":"Publish","pages.republish":"Upload again","pages.discard":"Discard changes","pages.delete":"Delete","pages.remove_object":"Remove","pages.confirm_delete":"Delete page \u201C{title}\u201D including its file on the C.M.I. and its entities?","pages.confirm_discard":"Discard the unpublished changes of \u201C{title}\u201D?","pages.published":"Published as page {id}.","pages.warnings":"The C.M.I. does not deliver these values: {keys}","pages.default_name":"New page","error.cannot_connect":"The C.M.I. cannot be reached.","error.auth_failed":"The C.M.I. rejected the login.","error.invalid_password":"The controller did not accept this password.","error.login_required":"This needs the Fachmann or Experte password, which you can store on the device in the tree.","error.not_found":"This item no longer exists. Read the device again.","error.foreign_page":"The file on the C.M.I. was not generated here, so it was not overwritten.","error.no_objects":"A page needs at least one value.","error.no_free_page_id":"There is no free page ID left.","error.page_unreadable":"The uploaded page delivers no values, the upload was undone.","error.invalid_object":"A value on this page is not valid.","error.invalid_title":"The page needs a name.","field.type":"Type","field.variable":"Measured variable","field.sensor":"Sensor","field.manual_by":"Manual mode changeable by","field.function_type":"Function","section.inputs":"Inputs","section.parameters":"Parameters","section.outputs":"Outputs","details.empty":"No values here.","details.actions":"Actions","details.action_confirm":"\u201C{name}\u201D becomes a button in Home Assistant. The controller carries it out on a press without asking again, and some actions, such as deleting counters, cannot be undone. Export it?","tree.exported":"Exported to an API page","details.complete":"Add what is missing","details.edit_name":"Edit name in Home Assistant: {name}","details.partly":"Partly","schedule.days":"Days","schedule.window":"Window {number}","schedule.begin":"Begin","schedule.end":"End","schedule.program":"Program {number}","schedule.program_all":"Whole program","schedule.hint":"These are 17 values. A time program rarely changes, so a long poll interval is enough for this page.","point.function_day":"Day {number}","point.function_action":"Action {number}","point.system_value":"Field {number}","class.system":"System values","point.function_input":"Input {number}","point.function_output":"Output {number}","point.function_parameter":"Parameter {number}","class.function":"Function","field.quantity":"Quantity","field.minimum":"Minimum","field.maximum":"Maximum","field.changeable_by":"Changeable by","field.source_node":"Node","field.source":"Source","field.source_object":"Object","point.measured_value":"Measured value","point.mode":"Mode","point.state":"Switching state","point.value":"Value","point.hours_total":"Operating hours","point.hours_today":"Operating hours today","class.input":"Input","class.output":"Output","class.fixed_value":"Fixed value","class.can_analog_input":"CAN analog input","class.can_digital_input":"CAN digital input","class.can_analog_output":"CAN analog output","class.can_digital_output":"CAN digital output","class.dl_input":"DL input","class.dl_output":"DL output","class.modbus_input":"Modbus input","class.modbus_output":"Modbus output"},$t={"tab.devices":"Ger\xE4te","tab.pages":"API-Pages","header.publish":"Ver\xF6ffentlichen","header.published":"{count} Page(s) ver\xF6ffentlicht.","header.dismiss":"Schlie\xDFen","common.loading":"Wird geladen\u2026","common.refresh":"Neu einlesen","common.none":"Keine","common.cancel":"Abbrechen","cmi.not_loaded":"Nicht geladen","cmi.empty":"Es ist noch keine C.M.I. eingerichtet. F\xFCge sie unter Einstellungen \u2192 Ger\xE4te & Dienste hinzu.","tree.can_id":"CAN {node}","tree.no_menu":"Kein x2-Men\xFC, nicht unterst\xFCtzt","tree.changed":"Konfiguration ge\xE4ndert, neu einlesen","tree.later":"Sp\xE4ter","tree.no_objects":"Keine benutzten Objekte","tree.no_devices":"Keine Ger\xE4te am CAN-Bus gefunden","tree.select":"W\xE4hle im Baum ein Ger\xE4t oder ein Objekt aus.","tree.pair":"Ausgangspaar","details.summary":"Zusammenfassung","details.settings":"Alle Einstellungen","details.values":"Werte","details.no_value":"Der aktuelle Wert ist hier nicht verf\xFCgbar","details.export":"Exportieren","details.choose_page":"Page ausw\xE4hlen\u2026","details.remove":"Von \u201E{page}\u201C entfernen","details.create_page":"Page anlegen","details.new_page":"Neue Page","details.new_page_name":"Name der neuen Page","details.writable":"\xC4nderbar","details.writable_hint":"Erlaubt Home Assistant, diesen Wert am Regler zu \xE4ndern.","details.draft_hint":"Unver\xF6ffentlichte \xC4nderungen warten unter API-Pages.","node.title":"Ger\xE4t","node.type":"Typ","node.version":"Version","node.serial":"Seriennummer","node.credentials":"Passw\xF6rter der Benutzerebenen","node.credentials_hint":"Optional. Sie geben Zugriff auf die Einstellungsseiten des Reglers. Die Ebene \u201EAnwender\u201C hat kein Passwort. Die Speicherung in Home Assistant erfolgt unverschl\xFCsselt.","node.level.fachmann":"Fachmann","node.level.experte":"Experte","node.stored":"Hinterlegt","node.save":"Pr\xFCfen und speichern","node.remove":"Entfernen","node.refresh":"Ger\xE4t neu einlesen","pages.new":"Neue Page","pages.device":"Ger\xE4t \xF6ffnen","pages.designer":"TA-Designer-Page, nur lesbar","pages.generated":"Erzeugte Page","pages.draft":"Unver\xF6ffentlichte \xC4nderungen","pages.not_published":"Noch nicht ver\xF6ffentlicht","pages.id":"Page-ID {id}","pages.title":"Name","pages.interval":"Abfrageintervall (Sekunden)","pages.objects":"Werte","pages.no_objects":"Noch keine Werte. F\xFCge sie im Tab Ger\xE4te hinzu.","pages.description":"Name in Home Assistant","pages.publish":"Ver\xF6ffentlichen","pages.republish":"Erneut hochladen","pages.discard":"\xC4nderungen verwerfen","pages.delete":"L\xF6schen","pages.remove_object":"Entfernen","pages.confirm_delete":"Page \u201E{title}\u201C samt Datei auf der C.M.I. und Entit\xE4ten l\xF6schen?","pages.confirm_discard":"Unver\xF6ffentlichte \xC4nderungen von \u201E{title}\u201C verwerfen?","pages.published":"Als Page {id} ver\xF6ffentlicht.","pages.warnings":"Diese Werte liefert die C.M.I. nicht: {keys}","pages.default_name":"Neue Page","error.cannot_connect":"Die C.M.I. ist nicht erreichbar.","error.auth_failed":"Die C.M.I. hat die Anmeldung abgelehnt.","error.invalid_password":"Der Regler hat dieses Passwort nicht akzeptiert.","error.login_required":"Daf\xFCr wird das Fachmann- oder Experte-Passwort gebraucht. Du kannst es beim Ger\xE4t im Baum hinterlegen.","error.not_found":"Dieser Eintrag existiert nicht mehr. Lies das Ger\xE4t neu ein.","error.foreign_page":"Die Datei auf der C.M.I. wurde nicht hier erzeugt und deshalb nicht \xFCberschrieben.","error.no_objects":"Eine Page braucht mindestens einen Wert.","error.no_free_page_id":"Es ist keine Page-ID mehr frei.","error.page_unreadable":"Die hochgeladene Page liefert keine Werte, der Upload wurde r\xFCckg\xE4ngig gemacht.","error.invalid_object":"Ein Wert auf dieser Page ist ung\xFCltig.","error.invalid_title":"Die Page braucht einen Namen.","field.type":"Typ","field.variable":"Messgr\xF6\xDFe","field.sensor":"Sensor","field.manual_by":"Handbetrieb \xE4nderbar durch","field.function_type":"Funktion","section.inputs":"Eing\xE4nge","section.parameters":"Parameter","section.outputs":"Ausg\xE4nge","details.empty":"Hier gibt es keine Werte.","details.actions":"Aktionen","details.action_confirm":"\u201E{name}\u201C wird in Home Assistant zu einer Schaltfl\xE4che. Der Regler f\xFChrt sie beim Dr\xFCcken ohne weitere R\xFCckfrage aus, und manche Aktionen, etwa das L\xF6schen von Z\xE4hlern, lassen sich nicht r\xFCckg\xE4ngig machen. Exportieren?","tree.exported":"Auf eine API-Page exportiert","details.complete":"Fehlendes erg\xE4nzen","details.edit_name":"Name in Home Assistant bearbeiten: {name}","details.partly":"Teilweise","schedule.days":"Tage","schedule.window":"Fenster {number}","schedule.begin":"Beginn","schedule.end":"Ende","schedule.program":"Programm {number}","schedule.program_all":"Ganzes Programm","schedule.hint":"Das sind 17 Werte. Ein Zeitprogramm \xE4ndert sich selten, f\xFCr diese Page reicht ein langes Abfrageintervall.","point.function_day":"Tag {number}","point.function_action":"Aktion {number}","point.system_value":"Feld {number}","class.system":"Systemwerte","point.function_input":"Eingang {number}","point.function_output":"Ausgang {number}","point.function_parameter":"Parameter {number}","class.function":"Funktion","field.quantity":"Gr\xF6\xDFe","field.minimum":"Minimum","field.maximum":"Maximum","field.changeable_by":"\xC4nderbar durch","field.source_node":"Knoten","field.source":"Quelle","field.source_object":"Objekt","point.measured_value":"Messwert","point.mode":"Modus","point.state":"Schaltzustand","point.value":"Wert","point.hours_total":"Betriebsstunden","point.hours_today":"Betriebsstunden heute","class.input":"Eingang","class.output":"Ausgang","class.fixed_value":"Fixwert","class.can_analog_input":"CAN-Analogeingang","class.can_digital_input":"CAN-Digitaleingang","class.can_analog_output":"CAN-Analogausgang","class.can_digital_output":"CAN-Digitalausgang","class.dl_input":"DL-Eingang","class.dl_output":"DL-Ausgang","class.modbus_input":"Modbus-Eingang","class.modbus_output":"Modbus-Ausgang"};function R(a){let i=a.toLowerCase().startsWith("de")?$t:Xe;return(e,t={})=>Object.entries(t).reduce((s,[n,r])=>s.replaceAll(`{${n}}`,String(r)),i[e])}function w(a,i){let{code:e,message:t}=i,s=`error.${e}`;return s in Xe?a(s):t??String(i)}function ne(a,i,e){if(i==="system")return a("point.system_value",{number:e.slice(1)});let t=/^([iopdat])(.+)$/.exec(e);return i==="function"&&t?a({i:"point.function_input",o:"point.function_output",p:"point.function_parameter",d:"point.function_day",a:"point.function_action",t:"point.function_action"}[t[1]],{number:t[2]}):i.endsWith("input")&&e==="value"?a("point.measured_value"):a(`point.${e}`)}var N=P`
   :host {
     display: block;
     color: var(--primary-text-color);
@@ -125,105 +125,105 @@ var tt=Object.defineProperty;var st=Object.getOwnPropertyDescriptor;var h=(r,s,e
     margin: 0;
     overflow-wrap: anywhere;
   }
-`;var $t=30,Xe="__new_page__",Ye=fe`<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M23,12L19,8V11H10V13H19V16M1,18V6C1,4.89 1.9,4 3,4H15A2,2 0 0,1 17,6V9H15V6H3V18H15V15H17V18A2,2 0 0,1 15,20H3A2,2 0 0,1 1,18Z"/></svg>`,yt=fe`<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M7,13V11H17V13H7M12,2A10,10 0 0,1 22,12A10,10 0 0,1 12,22A10,10 0 0,1 2,12A10,10 0 0,1 12,2M12,4A8,8 0 0,0 4,12A8,8 0 0,0 12,20A8,8 0 0,0 20,12A8,8 0 0,0 12,4Z"/></svg>`,xt="value",f=class extends v{constructor(){super(...arguments);this.entryId="";this.node=0;this.group="";this.instance=0;this.section=null;this.pages=[];this._details=null;this._error="";this._loading=!1;this._exporting=null;this._creatingPage=!1;this._newPageName="";this._editing=null;this._editName="";this._focused=!1}get _t(){return j(this.hass.language)}get _managedPages(){return this.pages.filter(e=>e.managed).sort((e,t)=>b(e).title.localeCompare(b(t).title))}willUpdate(e){["entryId","node","group","instance","section"].some(t=>e.has(t))&&this._load(!1)}get _requestKey(){return[this.entryId,this.node,this.group,this.instance,this.section].join("/")}async _load(e){let t=this._requestKey;this._loading=!0,this._error="",e||(this._details=null,this._closeExport());try{let i=await Fe(this.hass,this.entryId,this.node,this.group,this.instance,this.section,e);t===this._requestKey&&(this._details=i)}catch(i){t===this._requestKey&&(this._error=w(this._t,i))}finally{this._loading=!1}}_pointLabel(e){return e.label??ne(this._t,this.group,e.point??"")}_newObject(e,t){return{node:this.node,object_class:this.group,instance:this.instance,point:e,description:t,writable:!1}}_pointRow(e){let t=this._pointLabel(e),i=this._details?.name??"",n=e.point===xt?i:`${i} ${t}`.trim();return{id:e.point??t,label:t,value:e.value,emptyHint:this._t("details.no_value"),objects:e.point?[this._newObject(e.point,n)]:[],changeable:e.changeable}}_scheduleRows(e){let t=this._t,i=e.programs.find(p=>p.selected)?.label??"",n=`${this._details?.name??""} P${i}`.trim(),a={id:"days",label:t("schedule.days"),value:d`<span class="days">
-        ${e.days.map(p=>d`<span class="day ${p.active?"active":""}">${p.label}</span>`)}
-      </span>`,objects:e.days.map(p=>this._newObject(p.point,`${n} ${p.label}`)),changeable:!0},o=e.windows.map((p,g)=>{let u=g+1;return{id:`window${u}`,label:t("schedule.window",{number:u}),value:`${p.begin.value} \u2013 ${p.end.value}`,objects:[this._newObject(p.begin.point,`${n} F${u} ${t("schedule.begin")}`),this._newObject(p.end.point,`${n} F${u} ${t("schedule.end")}`)],changeable:!0}});return[{id:"all",label:t("schedule.program_all"),value:null,objects:[...a.objects,...o.flatMap(p=>p.objects)],changeable:!0,hint:t("schedule.hint")},a,...o]}async _edit(e,t){this._error="";try{await this.store.edit(this.entryId,e.id,i=>({objects:t(i.objects)}))}catch(i){this._error=w(this._t,i)}}_addToPage(e,t){this._closeExport(),this._edit(e,i=>[...i,...t.objects.filter(n=>!i.some(a=>T(a,n)))])}_removeFromPage(e,t){this._edit(e,i=>i.filter(n=>!t.objects.some(a=>T(n,a))))}_toggleWritable(e,t,i){this._edit(e,n=>n.map(a=>t.objects.some(o=>T(a,o))?{...a,writable:i}:a))}_startEditing(e,t){this._editing=e,this._editName=t}_saveName(e,t){let i=this._editName.trim();this._editing=null,i&&this._edit(e,n=>n.map(a=>T(a,t.objects[0])?{...a,description:i}:a))}_renderName(e,t,i){let n=this._t,a=`${e.id}/${t.id}`;return this._editing!==a?d`<button
+`;var yt=30,Ye="__new_page__",et=fe`<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M23,12L19,8V11H10V13H19V16M1,18V6C1,4.89 1.9,4 3,4H15A2,2 0 0,1 17,6V9H15V6H3V18H15V15H17V18A2,2 0 0,1 15,20H3A2,2 0 0,1 1,18Z"/></svg>`,xt=fe`<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M7,13V11H17V13H7M12,2A10,10 0 0,1 22,12A10,10 0 0,1 12,22A10,10 0 0,1 2,12A10,10 0 0,1 12,2M12,4A8,8 0 0,0 4,12A8,8 0 0,0 12,20A8,8 0 0,0 20,12A8,8 0 0,0 12,4Z"/></svg>`,wt="value",f=class extends ${constructor(){super(...arguments);this.entryId="";this.node=0;this.group="";this.instance=0;this.section=null;this.pages=[];this._details=null;this._error="";this._loading=!1;this._exporting=null;this._creatingPage=!1;this._newPageName="";this._editing=null;this._editName="";this._focused=!1}get _t(){return R(this.hass.language)}get _managedPages(){return this.pages.filter(e=>e.managed).sort((e,t)=>b(e).title.localeCompare(b(t).title))}willUpdate(e){["entryId","node","group","instance","section"].some(t=>e.has(t))&&this._load(!1)}get _requestKey(){return[this.entryId,this.node,this.group,this.instance,this.section].join("/")}async _load(e){let t=this._requestKey;this._loading=!0,this._error="",e||(this._details=null,this._closeExport());try{let s=await ze(this.hass,this.entryId,this.node,this.group,this.instance,this.section,e);t===this._requestKey&&(this._details=s)}catch(s){t===this._requestKey&&(this._error=w(this._t,s))}finally{this._loading=!1}}_pointLabel(e){return e.label??ne(this._t,this.group,e.point??"")}_newObject(e,t){return{node:this.node,object_class:this._details?.object_class??this.group,instance:this._details?.instance??this.instance,point:e,description:t,writable:!1}}_pointRow(e){let t=this._pointLabel(e),s=this._details?.name??"",n=this._details?.object_class?t:e.point===wt?s:`${s} ${t}`.trim();return{id:e.point??t,label:t,value:e.value,emptyHint:e.action?void 0:this._t("details.no_value"),action:e.action,objects:e.point?[this._newObject(e.point,n)]:[],changeable:e.changeable}}_scheduleRows(e){let t=this._t,s=e.programs.find(c=>c.selected)?.label??"",n=`${this._details?.name??""} P${s}`.trim(),r={id:"days",label:t("schedule.days"),value:d`<span class="days">
+        ${e.days.map(c=>d`<span class="day ${c.active?"active":""}">${c.label}</span>`)}
+      </span>`,objects:e.days.map(c=>this._newObject(c.point,`${n} ${c.label}`)),changeable:!0},o=e.windows.map((c,g)=>{let u=g+1;return{id:`window${u}`,label:t("schedule.window",{number:u}),value:`${c.begin.value} \u2013 ${c.end.value}`,objects:[this._newObject(c.begin.point,`${n} F${u} ${t("schedule.begin")}`),this._newObject(c.end.point,`${n} F${u} ${t("schedule.end")}`)],changeable:!0}});return[{id:"all",label:t("schedule.program_all"),value:null,objects:[...r.objects,...o.flatMap(c=>c.objects)],changeable:!0,hint:t("schedule.hint")},r,...o]}async _edit(e,t){this._error="";try{await this.store.edit(this.entryId,e.id,s=>({objects:t(s.objects)}))}catch(s){this._error=w(this._t,s)}}_confirmed(e){return!e.action||confirm(this._t("details.action_confirm",{name:e.label}))}_addToPage(e,t){this._closeExport(),this._confirmed(t)&&this._edit(e,s=>[...s,...t.objects.filter(n=>!s.some(r=>T(r,n)))])}_removeFromPage(e,t){this._edit(e,s=>s.filter(n=>!t.objects.some(r=>T(n,r))))}_toggleWritable(e,t,s){this._edit(e,n=>n.map(r=>t.objects.some(o=>T(r,o))?{...r,writable:s}:r))}_startEditing(e,t){this._editing=e,this._editName=t}_saveName(e,t){let s=this._editName.trim();this._editing=null,s&&this._edit(e,n=>n.map(r=>T(r,t.objects[0])?{...r,description:s}:r))}_renderName(e,t,s){let n=this._t,r=`${e.id}/${t.id}`;return this._editing!==r?d`<button
         class="name"
-        title=${n("details.edit_name",{name:i})}
-        aria-label=${n("details.edit_name",{name:i})}
-        @click=${()=>this._startEditing(a,i)}
+        title=${n("details.edit_name",{name:s})}
+        aria-label=${n("details.edit_name",{name:s})}
+        @click=${()=>this._startEditing(r,s)}
       >
-        ${i}
+        ${s}
       </button>`:d`<input
       class="name-input"
       type="text"
-      aria-label=${n("details.edit_name",{name:i})}
+      aria-label=${n("details.edit_name",{name:s})}
       .value=${this._editName}
       @input=${o=>{this._editName=o.target.value}}
       @keydown=${o=>{o.key==="Enter"?o.target.blur():o.key==="Escape"&&(this._editing=null)}}
-      @blur=${()=>{this._editing===a&&this._saveName(e,t)}}
-    />`}updated(){let e=this.renderRoot.querySelector(".name-input");e&&!this._focused?(e.focus(),e.select(),this._focused=!0):e||(this._focused=!1)}async _createPage(e){this._error="";try{await this.store.create(this.entryId,{title:this._newPageName,scan_interval:$t,objects:e.objects}),this._closeExport()}catch(t){this._error=w(this._t,t)}}_closeExport(){this._exporting=null,this._creatingPage=!1,this._newPageName=""}_renderLink(e,t,i){let n=this._t,a=b(e).title,o=i.length<t.objects.length;return d`<li class="link">
+      @blur=${()=>{this._editing===r&&this._saveName(e,t)}}
+    />`}updated(){let e=this.renderRoot.querySelector(".name-input");e&&!this._focused?(e.focus(),e.select(),this._focused=!0):e||(this._focused=!1)}async _createPage(e){if(!this._confirmed(e)){this._closeExport();return}this._error="";try{await this.store.create(this.entryId,{title:this._newPageName,scan_interval:yt,objects:e.objects}),this._closeExport()}catch(t){this._error=w(this._t,t)}}_closeExport(){this._exporting=null,this._creatingPage=!1,this._newPageName=""}_renderLink(e,t,s){let n=this._t,r=b(e).title,o=s.length<t.objects.length;return d`<li class="link">
       <span class="page-title">
-        ${a}
-        ${o?d`<span class="chip">${n("details.partly")}</span>`:c}
+        ${r}
+        ${o?d`<span class="chip">${n("details.partly")}</span>`:p}
       </span>
-      ${t.objects.length===1?this._renderName(e,t,i[0].description):d`<span class="spacer"></span>`}
+      ${t.objects.length===1?this._renderName(e,t,s[0].description):d`<span class="spacer"></span>`}
       ${t.changeable?d`<label class="check small" title=${n("details.writable_hint")}>
             <input
               type="checkbox"
-              .checked=${i.every(l=>l.writable)}
+              .checked=${s.every(l=>l.writable)}
               @change=${l=>this._toggleWritable(e,t,l.target.checked)}
             />
             ${n("details.writable")}
-          </label>`:c}
+          </label>`:p}
       ${o?d`<button
             class="icon"
             title=${n("details.complete")}
             aria-label=${n("details.complete")}
             @click=${()=>this._addToPage(e,t)}
           >
-            ${Ye}
-          </button>`:c}
+            ${et}
+          </button>`:p}
       <button
         class="icon danger"
-        title=${n("details.remove",{page:a})}
-        aria-label=${n("details.remove",{page:a})}
+        title=${n("details.remove",{page:r})}
+        aria-label=${n("details.remove",{page:r})}
         @click=${()=>this._removeFromPage(e,t)}
       >
-        ${yt}
+        ${xt}
       </button>
-    </li>`}_renderExportButton(e,t){let i=this._t,n=this._exporting===e.id;return d`<button
+    </li>`}_renderExportButton(e,t){let s=this._t,n=this._exporting===e.id;return d`<button
       class="icon"
-      title=${i("details.export")}
-      aria-label=${i("details.export")}
+      title=${s("details.export")}
+      aria-label=${s("details.export")}
       aria-expanded=${n?"true":"false"}
       @click=${()=>{this._closeExport(),n||(this._exporting=e.id,this._creatingPage=!t.length)}}
     >
-      ${Ye}
-    </button>`}_renderExportForm(e,t){let i=this._t,n=d`<button type="button" @click=${this._closeExport}>
-      ${i("common.cancel")}
-    </button>`,a=e.hint?d`<p class="muted small export-hint">${e.hint}</p>`:c;return this._creatingPage?d`${a}<form
+      ${et}
+    </button>`}_renderExportForm(e,t){let s=this._t,n=d`<button type="button" @click=${this._closeExport}>
+      ${s("common.cancel")}
+    </button>`,r=e.hint?d`<p class="muted small export-hint">${e.hint}</p>`:p;return this._creatingPage?d`${r}<form
           class="row export-form"
           @submit=${o=>{o.preventDefault(),this._createPage(e)}}
         >
           <input
             class="grow"
             type="text"
-            aria-label=${i("details.new_page_name")}
-            placeholder=${i("details.new_page_name")}
+            aria-label=${s("details.new_page_name")}
+            placeholder=${s("details.new_page_name")}
             .value=${this._newPageName}
             @input=${o=>{this._newPageName=o.target.value}}
           />
           <button class="primary" ?disabled=${!this._newPageName.trim()}>
-            ${i("details.create_page")}
+            ${s("details.create_page")}
           </button>
           ${n}
-        </form>`:d`${a}
+        </form>`:d`${r}
       <div class="row export-form">
         <select
           class="grow"
-          aria-label=${i("details.choose_page")}
-          @change=${o=>{let l=o.target.value,p=t.find(g=>g.id===l);p?this._addToPage(p,e):l===Xe&&(this._creatingPage=!0)}}
+          aria-label=${s("details.choose_page")}
+          @change=${o=>{let l=o.target.value,c=t.find(g=>g.id===l);c?this._addToPage(c,e):l===Ye&&(this._creatingPage=!0)}}
         >
-          <option value="" selected disabled>${i("details.choose_page")}</option>
+          <option value="" selected disabled>${s("details.choose_page")}</option>
           ${t.map(o=>d`<option value=${o.id}>${b(o).title}</option>`)}
-          <option value=${Xe}>+ ${i("details.new_page")}</option>
+          <option value=${Ye}>+ ${s("details.new_page")}</option>
         </select>
         ${n}
       </div>`}_renderRow(e){if(!e.objects.length)return d`<div class="point-head">
         <span class="point-label">${e.label}</span>
         <span class="point-value">${e.value??"\u2013"}</span>
         <span class="icon-gap"></span>
-      </div>`;let t=this._managedPages.flatMap(n=>{let a=b(n).objects.filter(o=>e.objects.some(l=>T(o,l)));return a.length?[{page:n,linked:a}]:[]}),i=this._managedPages.filter(n=>!t.some(a=>a.page.id===n.id));return d`<div class="point">
+      </div>`;let t=this._managedPages.flatMap(n=>{let r=b(n).objects.filter(o=>e.objects.some(l=>T(o,l)));return r.length?[{page:n,linked:r}]:[]}),s=this._managedPages.filter(n=>!t.some(r=>r.page.id===n.id));return d`<div class="point">
       <div class="point-head">
         <span class="point-label">${e.label}</span>
-        ${e.value!==null?d`<span class="point-value">${e.value}</span>`:e.emptyHint?d`<span class="point-value muted" title=${e.emptyHint}>–</span>`:c}
-        ${this._renderExportButton(e,i)}
+        ${e.value!==null?d`<span class="point-value">${e.value}</span>`:e.emptyHint?d`<span class="point-value muted" title=${e.emptyHint}>–</span>`:p}
+        ${this._renderExportButton(e,s)}
       </div>
       ${t.length?d`<ul>
-            ${t.map(({page:n,linked:a})=>this._renderLink(n,e,a))}
-          </ul>`:c}
-      ${this._exporting===e.id?this._renderExportForm(e,i):c}
+            ${t.map(({page:n,linked:r})=>this._renderLink(n,e,r))}
+          </ul>`:p}
+      ${this._exporting===e.id?this._renderExportForm(e,s):p}
     </div>`}_renderSchedule(e){return d`<div class="tabs" role="tablist">
         ${e.programs.map(t=>d`<button
               role="tab"
@@ -238,34 +238,36 @@ var tt=Object.defineProperty;var st=Object.getOwnPropertyDescriptor;var h=(r,s,e
       </div>
       ${this._scheduleRows(e).map(t=>this._renderRow(t))}`}render(){let e=this._t,t=this._details;return this._error&&!t?d`<div class="error">${this._error}</div>`:t?d`
       <div class="row">
-        <h2>${t.instance}: ${t.name}</h2>
-        ${t.pair?d`<span class="chip">${e("tree.pair")}</span>`:c}
+        <h2>
+          ${t.object_class?t.name:`${t.instance}: ${t.name}`}
+        </h2>
+        ${t.pair?d`<span class="chip">${e("tree.pair")}</span>`:p}
         <span class="spacer"></span>
         <button ?disabled=${this._loading} @click=${()=>this._load(!0)}>
           ${e("common.refresh")}
         </button>
       </div>
-      ${this._error?d`<div class="error">${this._error}</div>`:c}
-      <h3>${e("details.summary")}</h3>
-      <dl>
-        ${Object.entries(t.fields).map(([i,n])=>d`<dt>${e(`field.${i}`)}</dt>
-              <dd>${n??"\u2013"}</dd>`)}
-      </dl>
+      ${this._error?d`<div class="error">${this._error}</div>`:p}
+      ${Object.keys(t.fields).length?d`<h3>${e("details.summary")}</h3>
+            <dl>
+              ${Object.entries(t.fields).map(([s,n])=>d`<dt>${e(`field.${s}`)}</dt>
+                    <dd>${n??"\u2013"}</dd>`)}
+            </dl>`:p}
       ${t.settings.length?d`<details>
             <summary>${e("details.settings")}</summary>
             <dl>
-              ${t.settings.map(i=>d`<dt>${i.label??i.section??""}</dt>
-                    <dd>${i.value}</dd>`)}
+              ${t.settings.map(s=>d`<dt>${s.label??s.section??""}</dt>
+                    <dd>${s.value}</dd>`)}
             </dl>
-          </details>`:c}
+          </details>`:p}
       <h3>
         ${t.section_label??(this.section?e(`section.${this.section}`):e("details.values"))}
       </h3>
-      ${t.schedule?this._renderSchedule(t.schedule):c}
-      ${t.points.length||t.schedule?c:d`<p class="muted small">${e("details.empty")}</p>`}
-      ${t.points.map((i,n)=>{let a=i.section??null,o=t.points[n-1]?.section??null;return d`${a&&a!==o?d`<div class="point-section muted small">${a}</div>`:c}
-        ${this._renderRow(this._pointRow(i))}`})}
-      ${this.pages.some(i=>i.managed&&i.draft)?d`<p class="muted small">${e("details.draft_hint")}</p>`:c}
+      ${t.schedule?this._renderSchedule(t.schedule):p}
+      ${t.points.length||t.schedule?p:d`<p class="muted small">${e("details.empty")}</p>`}
+      ${t.points.map((s,n)=>{let r=c=>c?.action?e("details.actions"):c?.section??null,o=r(s),l=r(t.points[n-1]);return d`${o&&o!==l?d`<div class="point-section muted small">${o}</div>`:p}
+        ${this._renderRow(this._pointRow(s))}`})}
+      ${this.pages.some(s=>s.managed&&s.draft)?d`<p class="muted small">${e("details.draft_hint")}</p>`:p}
     `:d`<div class="muted">${e("common.loading")}</div>`}};f.styles=[N,P`
       .point-section {
         margin-top: 8px;
@@ -402,23 +404,23 @@ var tt=Object.defineProperty;var st=Object.getOwnPropertyDescriptor;var h=(r,s,e
         color: var(--primary-color);
         margin-bottom: 8px;
       }
-    `],h([_({attribute:!1})],f.prototype,"hass",2),h([_()],f.prototype,"entryId",2),h([_({type:Number})],f.prototype,"node",2),h([_()],f.prototype,"group",2),h([_({type:Number})],f.prototype,"instance",2),h([_()],f.prototype,"section",2),h([_({attribute:!1})],f.prototype,"pages",2),h([_({attribute:!1})],f.prototype,"store",2),h([m()],f.prototype,"_details",2),h([m()],f.prototype,"_error",2),h([m()],f.prototype,"_loading",2),h([m()],f.prototype,"_exporting",2),h([m()],f.prototype,"_creatingPage",2),h([m()],f.prototype,"_newPageName",2),h([m()],f.prototype,"_editing",2),h([m()],f.prototype,"_editName",2);var wt=["fachmann","experte"],S=class extends v{constructor(){super(...arguments);this.entryId="";this._passwords={};this._stored={fachmann:!1,experte:!1};this._errors={};this._busy=!1}get _t(){return j(this.hass.language)}willUpdate(e){e.has("node")&&(this._stored={...this.node.credentials},this._passwords={},this._errors={})}async _save(e,t){this._busy=!0,this._errors={...this._errors,[e]:void 0};try{await Ke(this.hass,this.entryId,this.node.node,e,t),this._stored={...this._stored,[e]:t!==null},this._passwords={...this._passwords,[e]:""}}catch(i){this._errors={...this._errors,[e]:w(this._t,i)}}finally{this._busy=!1}}async _refresh(){this._busy=!0;try{await We(this.hass,this.entryId,this.node.node),this.dispatchEvent(new CustomEvent("node-refreshed",{detail:{entryId:this.entryId,node:this.node.node},composed:!0}))}finally{this._busy=!1}}_renderLevel(e){let t=this._t,i=this._passwords[e]??"";return d`<form
+    `],h([_({attribute:!1})],f.prototype,"hass",2),h([_()],f.prototype,"entryId",2),h([_({type:Number})],f.prototype,"node",2),h([_()],f.prototype,"group",2),h([_({type:Number})],f.prototype,"instance",2),h([_()],f.prototype,"section",2),h([_({attribute:!1})],f.prototype,"pages",2),h([_({attribute:!1})],f.prototype,"store",2),h([m()],f.prototype,"_details",2),h([m()],f.prototype,"_error",2),h([m()],f.prototype,"_loading",2),h([m()],f.prototype,"_exporting",2),h([m()],f.prototype,"_creatingPage",2),h([m()],f.prototype,"_newPageName",2),h([m()],f.prototype,"_editing",2),h([m()],f.prototype,"_editName",2);var At=["fachmann","experte"],S=class extends ${constructor(){super(...arguments);this.entryId="";this._passwords={};this._stored={fachmann:!1,experte:!1};this._errors={};this._busy=!1}get _t(){return R(this.hass.language)}willUpdate(e){e.has("node")&&(this._stored={...this.node.credentials},this._passwords={},this._errors={})}async _save(e,t){this._busy=!0,this._errors={...this._errors,[e]:void 0};try{await Ge(this.hass,this.entryId,this.node.node,e,t),this._stored={...this._stored,[e]:t!==null},this._passwords={...this._passwords,[e]:""}}catch(s){this._errors={...this._errors,[e]:w(this._t,s)}}finally{this._busy=!1}}async _refresh(){this._busy=!0;try{await Ke(this.hass,this.entryId,this.node.node),this.dispatchEvent(new CustomEvent("node-refreshed",{detail:{entryId:this.entryId,node:this.node.node},composed:!0}))}finally{this._busy=!1}}_renderLevel(e){let t=this._t,s=this._passwords[e]??"";return d`<form
       class="level"
-      @submit=${n=>{n.preventDefault(),this._save(e,i)}}
+      @submit=${n=>{n.preventDefault(),this._save(e,s)}}
     >
       <div class="row">
         <label for=${e}>${t(`node.level.${e}`)}</label>
-        ${this._stored[e]?d`<span class="chip">${t("node.stored")}</span>`:c}
+        ${this._stored[e]?d`<span class="chip">${t("node.stored")}</span>`:p}
       </div>
       <div class="row">
         <input
           id=${e}
           type="password"
           autocomplete="off"
-          .value=${i}
+          .value=${s}
           @input=${n=>{this._passwords={...this._passwords,[e]:n.target.value}}}
         />
-        <button ?disabled=${this._busy||!i}>${t("node.save")}</button>
+        <button ?disabled=${this._busy||!s}>${t("node.save")}</button>
         ${this._stored[e]?d`<button
               type="button"
               class="danger"
@@ -426,16 +428,16 @@ var tt=Object.defineProperty;var st=Object.getOwnPropertyDescriptor;var h=(r,s,e
               @click=${()=>this._save(e,null)}
             >
               ${t("node.remove")}
-            </button>`:c}
+            </button>`:p}
       </div>
-      ${this._errors[e]?d`<div class="error small">${this._errors[e]}</div>`:c}
+      ${this._errors[e]?d`<div class="error small">${this._errors[e]}</div>`:p}
     </form>`}render(){let e=this._t,t=this.node;return d`
       <div class="row">
         <h2>${e("tree.can_id",{node:t.node})} · ${t.type}</h2>
         <span class="spacer"></span>
         ${t.supported?d`<button ?disabled=${this._busy} @click=${this._refresh}>
               ${e("node.refresh")}
-            </button>`:c}
+            </button>`:p}
       </div>
       <h3>${e("node.title")}</h3>
       <dl>
@@ -448,7 +450,7 @@ var tt=Object.defineProperty;var st=Object.getOwnPropertyDescriptor;var h=(r,s,e
       </dl>
       ${t.supported?d`<h3>${e("node.credentials")}</h3>
             <p class="muted small">${e("node.credentials_hint")}</p>
-            ${wt.map(i=>this._renderLevel(i))}`:d`<p class="muted">${e("tree.no_menu")}</p>`}
+            ${At.map(s=>this._renderLevel(s))}`:d`<p class="muted">${e("tree.no_menu")}</p>`}
     `}};S.styles=[N,P`
       .level {
         margin-top: 12px;
@@ -459,30 +461,30 @@ var tt=Object.defineProperty;var st=Object.getOwnPropertyDescriptor;var h=(r,s,e
       .level .row + .row {
         margin-top: 4px;
       }
-    `],h([_({attribute:!1})],S.prototype,"hass",2),h([_()],S.prototype,"entryId",2),h([_({attribute:!1})],S.prototype,"node",2),h([m()],S.prototype,"_passwords",2),h([m()],S.prototype,"_stored",2),h([m()],S.prototype,"_errors",2),h([m()],S.prototype,"_busy",2);customElements.get("ta-cmi-object-details")||customElements.define("ta-cmi-object-details",f);customElements.get("ta-cmi-node-details")||customElements.define("ta-cmi-node-details",S);var re=class{constructor(s,e){this._hass=s;this._changed=e;this.pages={};this._queue=Promise.resolve()}async _reload(s){this.pages={...this.pages,[s]:await Ge(this._hass(),s)},this._changed()}_enqueue(s,e){let t=this._queue.then(async()=>{try{return await e()}finally{await this._reload(s).catch(()=>{})}});return this._queue=t.catch(()=>{}),t}load(s){return this._enqueue(s,async()=>{})}edit(s,e,t){return this._enqueue(s,async()=>{let i=this.pages[s]?.find(n=>n.id===e);if(i){let n=b(i);await $e(this._hass(),s,e,{...n,...t(n)})}})}create(s,e){return this._enqueue(s,async()=>{await $e(this._hass(),s,null,e)})}publish(s,e){return this._enqueue(s,()=>Ze(this._hass(),s,e))}discard(s,e){return this._enqueue(s,async()=>{await Ve(this._hass(),s,e)})}remove(s,e){return this._enqueue(s,async()=>{await Je(this._hass(),s,e)})}};var At=30,k=class extends v{constructor(){super(...arguments);this.cmis=[];this.pages={};this._busy=new Set;this._messages={}}get _t(){return j(this.hass.language)}async _run(e,t,{blocking:i=!0}={}){i&&(this._busy=new Set(this._busy).add(e));let{[e]:n,...a}=this._messages;this._messages=a;try{let o=await t();o&&(this._messages={...this._messages,[e]:{text:o,error:!1}})}catch(o){this._messages={...this._messages,[e]:{text:w(this._t,o),error:!0}}}finally{if(i){let o=new Set(this._busy);o.delete(e),this._busy=o}}}_save(e,t,i){this._run(t.id,async()=>{await this.store.edit(e,t.id,i)},{blocking:!1})}_new(e){this._run(e,async()=>{await this.store.create(e,{title:this._t("pages.default_name"),scan_interval:At,objects:[]})})}_publish(e,t){this._run(t.id,async()=>{let i=await this.store.publish(e,t.id),n=this._t("pages.published",{id:i.page_id});return i.warnings.length?`${n} ${this._t("pages.warnings",{keys:i.warnings.join(", ")})}`:n})}_discard(e,t){let i=b(t).title;confirm(this._t("pages.confirm_discard",{title:i}))&&this._run(t.id,()=>this.store.discard(e,t.id))}_delete(e,t){let i=b(t).title;confirm(this._t("pages.confirm_delete",{title:i}))&&this._run(t.id,()=>this.store.remove(e,t.id))}_openInApp(e){if(e.ctrlKey||e.metaKey||e.shiftKey||e.button!==0)return;e.preventDefault();let t=e.currentTarget;history.pushState(null,"",t.getAttribute("href")),window.dispatchEvent(new CustomEvent("location-changed",{bubbles:!0,composed:!0,detail:{replace:!1}}))}_objectLabel(e){let t=this._t,i=t(`class.${e.object_class}`),n=ne(t,e.object_class,e.point);return`${t("tree.can_id",{node:e.node})} \xB7 ${i} ${e.instance} \xB7 ${n}`}_renderObject(e,t,i){let n=this._t,a=o=>this._save(e,t,l=>({objects:l.objects.map(p=>T(p,i)?{...p,...o}:p)}));return d`<li class="object">
+    `],h([_({attribute:!1})],S.prototype,"hass",2),h([_()],S.prototype,"entryId",2),h([_({attribute:!1})],S.prototype,"node",2),h([m()],S.prototype,"_passwords",2),h([m()],S.prototype,"_stored",2),h([m()],S.prototype,"_errors",2),h([m()],S.prototype,"_busy",2);customElements.get("ta-cmi-object-details")||customElements.define("ta-cmi-object-details",f);customElements.get("ta-cmi-node-details")||customElements.define("ta-cmi-node-details",S);var re=class{constructor(i,e){this._hass=i;this._changed=e;this.pages={};this._queue=Promise.resolve()}async _reload(i){this.pages={...this.pages,[i]:await Ve(this._hass(),i)},this._changed()}_enqueue(i,e){let t=this._queue.then(async()=>{try{return await e()}finally{await this._reload(i).catch(()=>{})}});return this._queue=t.catch(()=>{}),t}load(i){return this._enqueue(i,async()=>{})}edit(i,e,t){return this._enqueue(i,async()=>{let s=this.pages[i]?.find(n=>n.id===e);if(s){let n=b(s);await $e(this._hass(),i,e,{...n,...t(n)})}})}create(i,e){return this._enqueue(i,async()=>{await $e(this._hass(),i,null,e)})}publish(i,e){return this._enqueue(i,()=>Je(this._hass(),i,e))}discard(i,e){return this._enqueue(i,async()=>{await Ze(this._hass(),i,e)})}remove(i,e){return this._enqueue(i,async()=>{await Qe(this._hass(),i,e)})}};var Pt=30,C=class extends ${constructor(){super(...arguments);this.cmis=[];this.pages={};this._busy=new Set;this._messages={}}get _t(){return R(this.hass.language)}async _run(e,t,{blocking:s=!0}={}){s&&(this._busy=new Set(this._busy).add(e));let{[e]:n,...r}=this._messages;this._messages=r;try{let o=await t();o&&(this._messages={...this._messages,[e]:{text:o,error:!1}})}catch(o){this._messages={...this._messages,[e]:{text:w(this._t,o),error:!0}}}finally{if(s){let o=new Set(this._busy);o.delete(e),this._busy=o}}}_save(e,t,s){this._run(t.id,async()=>{await this.store.edit(e,t.id,s)},{blocking:!1})}_new(e){this._run(e,async()=>{await this.store.create(e,{title:this._t("pages.default_name"),scan_interval:Pt,objects:[]})})}_publish(e,t){this._run(t.id,async()=>{let s=await this.store.publish(e,t.id),n=this._t("pages.published",{id:s.page_id});return s.warnings.length?`${n} ${this._t("pages.warnings",{keys:s.warnings.join(", ")})}`:n})}_discard(e,t){let s=b(t).title;confirm(this._t("pages.confirm_discard",{title:s}))&&this._run(t.id,()=>this.store.discard(e,t.id))}_delete(e,t){let s=b(t).title;confirm(this._t("pages.confirm_delete",{title:s}))&&this._run(t.id,()=>this.store.remove(e,t.id))}_openInApp(e){if(e.ctrlKey||e.metaKey||e.shiftKey||e.button!==0)return;e.preventDefault();let t=e.currentTarget;history.pushState(null,"",t.getAttribute("href")),window.dispatchEvent(new CustomEvent("location-changed",{bubbles:!0,composed:!0,detail:{replace:!1}}))}_objectLabel(e){let t=this._t,s=t(`class.${e.object_class}`),n=ne(t,e.object_class,e.point);return`${t("tree.can_id",{node:e.node})} \xB7 ${s} ${e.instance} \xB7 ${n}`}_renderObject(e,t,s){let n=this._t,r=o=>this._save(e,t,l=>({objects:l.objects.map(c=>T(c,s)?{...c,...o}:c)}));return d`<li class="object">
       <div class="muted small">
-        ${this._objectLabel(i)}
-        ${i.writable?d` · <span class="chip">${n("details.writable")}</span>`:c}
+        ${this._objectLabel(s)}
+        ${s.writable?d` · <span class="chip">${n("details.writable")}</span>`:p}
       </div>
       <div class="row">
         <input
           class="grow"
           type="text"
           aria-label=${n("pages.description")}
-          .value=${i.description}
-          @change=${o=>a({description:o.target.value})}
+          .value=${s.description}
+          @change=${o=>r({description:o.target.value})}
         />
         <button
           class="danger"
-          @click=${()=>this._save(e,t,o=>({objects:o.objects.filter(l=>!T(l,i))}))}
+          @click=${()=>this._save(e,t,o=>({objects:o.objects.filter(l=>!T(l,s))}))}
         >
           ${n("pages.remove_object")}
         </button>
       </div>
-    </li>`}_renderManaged(e,t){let i=this._t,n=b(t),a=this._busy.has(t.id);return d`
+    </li>`}_renderManaged(e,t){let s=this._t,n=b(t),r=this._busy.has(t.id);return d`
       <div class="fields">
         <label>
-          <span class="muted small">${i("pages.title")}</span>
+          <span class="muted small">${s("pages.title")}</span>
           <input
             type="text"
             .value=${n.title}
@@ -490,7 +492,7 @@ var tt=Object.defineProperty;var st=Object.getOwnPropertyDescriptor;var h=(r,s,e
           />
         </label>
         <label>
-          <span class="muted small">${i("pages.interval")}</span>
+          <span class="muted small">${s("pages.interval")}</span>
           <input
             type="number"
             min="1"
@@ -500,51 +502,51 @@ var tt=Object.defineProperty;var st=Object.getOwnPropertyDescriptor;var h=(r,s,e
           />
         </label>
       </div>
-      <h3>${i("pages.objects")} (${n.objects.length})</h3>
+      <h3>${s("pages.objects")} (${n.objects.length})</h3>
       ${n.objects.length?d`<ul>
             ${n.objects.map(o=>this._renderObject(e,t,o))}
-          </ul>`:d`<p class="muted small">${i("pages.no_objects")}</p>`}
+          </ul>`:d`<p class="muted small">${s("pages.no_objects")}</p>`}
       <div class="row actions">
         <button
           class="primary"
-          ?disabled=${a||!n.objects.length}
+          ?disabled=${r||!n.objects.length}
           @click=${()=>this._publish(e,t)}
         >
-          ${t.draft||t.page_id===null?i("pages.publish"):i("pages.republish")}
+          ${t.draft||t.page_id===null?s("pages.publish"):s("pages.republish")}
         </button>
         ${t.draft&&t.page_id!==null?d`<button
-              ?disabled=${a}
+              ?disabled=${r}
               @click=${()=>this._discard(e,t)}
             >
-              ${i("pages.discard")}
-            </button>`:c}
+              ${s("pages.discard")}
+            </button>`:p}
         <span class="spacer"></span>
         <button
           class="danger"
-          ?disabled=${a}
+          ?disabled=${r}
           @click=${()=>this._delete(e,t)}
         >
-          ${i("pages.delete")}
+          ${s("pages.delete")}
         </button>
       </div>
-    `}_renderPage(e,t){let i=this._t,n=this._messages[t.id];return d`<section class="card page">
+    `}_renderPage(e,t){let s=this._t,n=this._messages[t.id];return d`<section class="card page">
       <div class="row">
         <h2>${b(t).title}</h2>
-        ${t.page_id!==null?d`<span class="chip">${i("pages.id",{id:t.page_id})}</span>`:d`<span class="chip warning">${i("pages.not_published")}</span>`}
-        ${t.draft&&t.page_id!==null?d`<span class="chip warning">${i("pages.draft")}</span>`:c}
+        ${t.page_id!==null?d`<span class="chip">${s("pages.id",{id:t.page_id})}</span>`:d`<span class="chip warning">${s("pages.not_published")}</span>`}
+        ${t.draft&&t.page_id!==null?d`<span class="chip warning">${s("pages.draft")}</span>`:p}
         <span class="spacer"></span>
         ${t.device_id?d`<a
               class="device-link"
               href="/config/devices/device/${t.device_id}"
               @click=${this._openInApp}
-              >${i("pages.device")}</a
-            >`:c}
+              >${s("pages.device")}</a
+            >`:p}
       </div>
-      ${t.managed?this._renderManaged(e,t):d`<p class="muted small">${i("pages.designer")}</p>`}
+      ${t.managed?this._renderManaged(e,t):d`<p class="muted small">${s("pages.designer")}</p>`}
       ${n?d`<div class=${n.error?"error":"notice"} role="status">
             ${n.text}
-          </div>`:c}
-    </section>`}render(){let e=this._t;return this.cmis.map(t=>{let i=this._messages[t.entry_id];return d`<div class="cmi">
+          </div>`:p}
+    </section>`}render(){let e=this._t;return this.cmis.map(t=>{let s=this._messages[t.entry_id];return d`<div class="cmi">
         <div class="row">
           <h2 class="cmi-title">${t.title}</h2>
           <span class="spacer"></span>
@@ -555,9 +557,9 @@ var tt=Object.defineProperty;var st=Object.getOwnPropertyDescriptor;var h=(r,s,e
             + ${e("pages.new")}
           </button>
         </div>
-        ${i?.error?d`<div class="error">${i.text}</div>`:c}
+        ${s?.error?d`<div class="error">${s.text}</div>`:p}
         ${(this.pages[t.entry_id]??[]).map(n=>this._renderPage(t.entry_id,n))}
-      </div>`})}};k.styles=[N,P`
+      </div>`})}};C.styles=[N,P`
       .device-link {
         color: var(--primary-color);
         font-size: 0.875rem;
@@ -598,96 +600,102 @@ var tt=Object.defineProperty;var st=Object.getOwnPropertyDescriptor;var h=(r,s,e
       .actions {
         margin-top: 16px;
       }
-    `],h([_({attribute:!1})],k.prototype,"hass",2),h([_({attribute:!1})],k.prototype,"cmis",2),h([_({attribute:!1})],k.prototype,"pages",2),h([_({attribute:!1})],k.prototype,"store",2),h([m()],k.prototype,"_busy",2),h([m()],k.prototype,"_messages",2);customElements.get("ta-cmi-pages-view")||customElements.define("ta-cmi-pages-view",k);var F="function",et="parameters",Pt=["inputs",et,"outputs"],E=class extends v{constructor(){super(...arguments);this.cmis=[];this.selection=null;this._open=new Set;this._nodes={};this._groups={};this._objects={};this._links={}}get _t(){return j(this.hass.language)}willUpdate(e){if(e.has("cmis"))for(let t of this.cmis)this._nodes[t.entry_id]||(this._open=new Set(this._open).add(t.entry_id),this._loadNodes(t.entry_id))}async _load(e,t){t({loading:!0});try{t({loading:!1,items:await e()})}catch(i){t({loading:!1,error:w(this._t,i)})}}_loadNodes(e){return this._load(()=>Ie(this.hass,e),t=>{this._nodes={...this._nodes,[e]:t}})}_toggle(e){let t=new Set(this._open),i=!t.delete(e);return i&&t.add(e),this._open=t,i}_select(e){this.dispatchEvent(new CustomEvent("select-item",{detail:e,composed:!0}))}_nodeClicked(e,t){this._select({kind:"node",entryId:e,node:t});let i=`${e}/${t.node}`;t.supported&&this._toggle(i)&&!this._groups[i]&&this._load(()=>ve(this.hass,e,t.node),n=>{this._groups={...this._groups,[i]:n}})}_groupClicked(e,t,i){let n=`${e}/${t}/${i.key}`;if(!(!i.implemented||!this._toggle(n))){if(i.folder){this._groups[n]||this._load(()=>ve(this.hass,e,t,i.key),a=>{this._groups={...this._groups,[n]:a}});return}this._loadObjects(e,t,i.key,n)}}async _loadObjects(e,t,i,n){let a=l=>{this._objects={...this._objects,[n]:l}};if(i===F){await this._load(async()=>await ie(this.hass,e,t,i)??[],a),await this._loadFunctionTypes(e,t,n);return}let o=await ie(this.hass,e,t,i,!0).catch(()=>null);o&&a({loading:!1,items:o});try{let l=await ie(this.hass,e,t,i);a({loading:!1,items:l??[]})}catch(l){a({loading:!1,items:o??void 0,error:w(this._t,l)})}}async _loadFunctionTypes(e,t,i){let n=l=>{let p=this._objects[i];this._objects={...this._objects,[i]:{...p,loading:!1,items:p?.items?.map(g=>l[g.instance]?{...g,function_type:l[g.instance]}:g)}}},a=l=>!l.function_type;(this._objects[i]?.items??[]).some(a)&&await qe(this.hass,e,t).then(n,()=>{});let o=(this._objects[i]?.items??[]).filter(l=>l.unnamed&&a(l));for(let l of o){if(!this._open.has(i))return;try{n({[l.instance]:await Be(this.hass,e,t,l.instance)})}catch{return}}}reloadNode(e,t){let i=`${e}/${t}`,n=a=>Object.fromEntries(Object.entries(a).filter(([o])=>o!==i&&!o.startsWith(`${i}/`)));this._groups=n(this._groups),this._objects=n(this._objects),this._links=n(this._links),this._open=new Set([...this._open].filter(a=>a!==i&&!a.startsWith(`${i}/`))),this._loadNodes(e)}_status(e,t){return!e||e.loading?d`<div class="status muted small">
+    `],h([_({attribute:!1})],C.prototype,"hass",2),h([_({attribute:!1})],C.prototype,"cmis",2),h([_({attribute:!1})],C.prototype,"pages",2),h([_({attribute:!1})],C.prototype,"store",2),h([m()],C.prototype,"_busy",2),h([m()],C.prototype,"_messages",2);customElements.get("ta-cmi-pages-view")||customElements.define("ta-cmi-pages-view",C);var H="function",ye="parameters",Et=[["can_","can_bus"],["dl_","dl_bus"],["modbus_","modbus"]],St=["inputs",ye,"outputs"],A=class extends ${constructor(){super(...arguments);this.cmis=[];this.selection=null;this.pages={};this._open=new Set;this._nodes={};this._groups={};this._objects={};this._links={};this._exported=new Set;this._exportedPoints=new Map}get _t(){return R(this.hass.language)}_collectExported(){this._exported=new Set,this._exportedPoints=new Map;let e=t=>this._exported.add(t);for(let[t,s]of Object.entries(this.pages))for(let n of s)for(let r of b(n).objects){let o=`${t}/${r.node}`,l=`${o}/${r.object_class}`;e(t),e(o),e(l),e(`${l}/${r.instance}`);let c=Et.find(([g])=>r.object_class.startsWith(g));if(c&&e(`${o}/${c[1]}`),r.object_class==="system"&&e(`${o}/system_${r.instance}`),r.object_class===H){let g=r.point.startsWith("i")?"inputs":r.point.startsWith("o")?"outputs":ye;e(`${l}/${r.instance}/${g}`);let u=`${l}/${r.instance}`,v=this._exportedPoints.get(u)??new Set;this._exportedPoints.set(u,v.add(r.point))}}}_dot(e){if(!e)return p;let t=this._t("tree.exported");return d`<span class="dot" title=${t} aria-label=${t}></span>`}willUpdate(e){if(e.has("pages")&&this._collectExported(),e.has("cmis"))for(let t of this.cmis)this._nodes[t.entry_id]||(this._open=new Set(this._open).add(t.entry_id),this._loadNodes(t.entry_id))}async _load(e,t){t({loading:!0});try{t({loading:!1,items:await e()})}catch(s){t({loading:!1,error:w(this._t,s)})}}_loadNodes(e){return this._load(()=>Fe(this.hass,e),t=>{this._nodes={...this._nodes,[e]:t}})}_toggle(e){let t=new Set(this._open),s=!t.delete(e);return s&&t.add(e),this._open=t,s}_select(e){this.dispatchEvent(new CustomEvent("select-item",{detail:e,composed:!0}))}_nodeClicked(e,t){this._select({kind:"node",entryId:e,node:t});let s=`${e}/${t.node}`;t.supported&&this._toggle(s)&&!this._groups[s]&&this._load(()=>ve(this.hass,e,t.node),n=>{this._groups={...this._groups,[s]:n}})}_groupClicked(e,t,s){let n=`${e}/${t}/${s.key}`;if(s.system_group!==null){this._select({kind:"object",entryId:e,node:t,group:s.key,instance:s.system_group,section:null});return}if(!(!s.implemented||!this._toggle(n))){if(s.folder){this._groups[n]||this._load(()=>ve(this.hass,e,t,s.key),r=>{this._groups={...this._groups,[n]:r}});return}this._loadObjects(e,t,s.key,n)}}async _loadObjects(e,t,s,n){let r=l=>{this._objects={...this._objects,[n]:l}};if(s===H){await this._load(async()=>await ie(this.hass,e,t,s)??[],r),await this._loadFunctionTypes(e,t,n);return}let o=await ie(this.hass,e,t,s,!0).catch(()=>null);o&&r({loading:!1,items:o});try{let l=await ie(this.hass,e,t,s);r({loading:!1,items:l??[]})}catch(l){r({loading:!1,items:o??void 0,error:w(this._t,l)})}}async _loadFunctionTypes(e,t,s){let n=l=>{let c=this._objects[s];this._objects={...this._objects,[s]:{...c,loading:!1,items:c?.items?.map(g=>l[g.instance]?{...g,function_type:l[g.instance]}:g)}}},r=l=>!l.function_type;(this._objects[s]?.items??[]).some(r)&&await qe(this.hass,e,t).then(n,()=>{});let o=(this._objects[s]?.items??[]).filter(l=>l.unnamed&&r(l));for(let l of o){if(!this._open.has(s))return;try{n({[l.instance]:await We(this.hass,e,t,l.instance)})}catch{return}}}reloadNode(e,t){let s=`${e}/${t}`,n=r=>Object.fromEntries(Object.entries(r).filter(([o])=>o!==s&&!o.startsWith(`${s}/`)));this._groups=n(this._groups),this._objects=n(this._objects),this._links=n(this._links),this._open=new Set([...this._open].filter(r=>r!==s&&!r.startsWith(`${s}/`))),this._loadNodes(e)}_status(e,t){return!e||e.loading?d`<div class="status muted small">
         ${this._t("common.loading")}
-      </div>`:e.error?d`<div class="status error small">${e.error}</div>`:e.items?.length?c:d`<div class="status muted small">${t}</div>`}_caret(e,t=!0){return d`<span class="caret" aria-hidden="true"
+      </div>`:e.error?d`<div class="status error small">${e.error}</div>`:e.items?.length?p:d`<div class="status muted small">${t}</div>`}_caret(e,t=!0){return d`<span class="caret" aria-hidden="true"
       >${t?e?"\u25BE":"\u25B8":""}</span
-    >`}_renderObject(e,t,i,n,a){let o=this.selection;if(i===F)return this._renderFunction(e,t,n,a);let l=o?.kind==="object"&&o.entryId===e&&o.node===t&&o.group===i&&o.instance===n.instance;return d`<li>
+    >`}_renderObject(e,t,s,n,r){let o=this.selection;if(s===H)return this._renderFunction(e,t,n,r);let l=o?.kind==="object"&&o.entryId===e&&o.node===t&&o.group===s&&o.instance===n.instance;return d`<li>
       <button
-        class="item depth${a} ${l?"selected":""}"
+        class="item depth${r} ${l?"selected":""}"
         aria-current=${l?"true":"false"}
-        @click=${()=>this._select({kind:"object",entryId:e,node:t,group:i,instance:n.instance,section:null})}
+        @click=${()=>this._select({kind:"object",entryId:e,node:t,group:s,instance:n.instance,section:null})}
       >
         ${this._caret(!1,!1)}
         <span class="name">${n.instance}: ${n.name}</span>
+        ${this._dot(this._exported.has(`${e}/${t}/${s}/${n.instance}`))}
         <span class="value muted small">${n.values.join(" \xB7 ")}</span>
       </button>
-    </li>`}_renderFunction(e,t,i,n){let a=`${e}/${t}/${F}/${i.instance}`,o=this._open.has(a),l=i.unnamed?i.function_type??i.name:i.name;return d`<li>
+    </li>`}_renderFunction(e,t,s,n){let r=`${e}/${t}/${H}/${s.instance}`,o=this._open.has(r),l=s.unnamed?s.function_type??s.name:s.name;return d`<li>
       <button
         class="item depth${n}"
         aria-expanded=${o?"true":"false"}
-        @click=${()=>this._toggle(a)}
+        @click=${()=>this._toggle(r)}
       >
         ${this._caret(o)}
-        <span class="name">${i.instance}: ${l}</span>
-        ${!i.unnamed&&i.function_type?d`<span class="value muted small">${i.function_type}</span>`:c}
+        <span class="name">${s.instance}: ${l}</span>
+        ${this._dot(this._exported.has(r))}
+        ${!s.unnamed&&s.function_type?d`<span class="value muted small">${s.function_type}</span>`:p}
       </button>
       ${o?d`<ul>
-            ${Pt.map(p=>this._renderSection(e,t,i.instance,p,this._t(`section.${p}`),n+1))}
-          </ul>`:c}
-    </li>`}_renderSection(e,t,i,n,a,o){let l=this.selection,p=l?.kind==="object"&&l.entryId===e&&l.node===t&&l.group===F&&l.instance===i&&l.section===n,g=n===et,u=`${e}/${t}/${F}/${i}/${n}`,A=g&&this._open.has(u),y=this._links[u],U=g&&!y?.error&&y?.items?.length!==0;return d`<li>
+            ${St.map(c=>this._renderSection(e,t,s.instance,c,this._t(`section.${c}`),n+1))}
+          </ul>`:p}
+    </li>`}_renderSection(e,t,s,n,r,o,l){let c=this.selection,g=c?.kind==="object"&&c.entryId===e&&c.node===t&&c.group===H&&c.instance===s&&c.section===n,u=n===ye,v=`${e}/${t}/${H}/${s}/${n}`,E=u&&this._open.has(v),k=this._links[v],tt=u&&!k?.error&&k?.items?.length!==0;return d`<li>
       <button
-        class="item depth${o} ${p?"selected":""}"
-        aria-current=${p?"true":"false"}
-        @click=${()=>{this._select({kind:"object",entryId:e,node:t,group:F,instance:i,section:n}),g&&this._toggle(u)&&!y?.items&&this._load(()=>ze(this.hass,e,t,i),Q=>{this._links={...this._links,[u]:Q}})}}
+        class="item depth${o} ${g?"selected":""}"
+        aria-current=${g?"true":"false"}
+        @click=${()=>{this._select({kind:"object",entryId:e,node:t,group:H,instance:s,section:n}),u&&this._toggle(v)&&!k?.items&&this._load(()=>Be(this.hass,e,t,s),M=>{this._links={...this._links,[v]:M}})}}
       >
-        ${this._caret(A,U)}
-        <span class="name">${a}</span>
+        ${this._caret(E,tt)}
+        <span class="name">${r}</span>
+        ${this._dot(this._exported.has(`${e}/${t}/${H}/${s}/${n}`)||(l??[]).some(M=>this._exportedPoints.get(`${e}/${t}/${H}/${s}`)?.has(M)))}
       </button>
-      ${A&&y?.items?.length?d`<ul>
-            ${y.items.map(Q=>this._renderSection(e,t,i,Q.section,Q.label,o+1))}
-          </ul>`:c}
-    </li>`}_renderGroup(e,t,i,n=2){let a=this._t,o=`${e}/${t}/${i.key}`,l=this._open.has(o),p=i.folder?this._groups[o]:this._objects[o];return d`<li>
+      ${E&&k?.items?.length?d`<ul>
+            ${k.items.map(M=>this._renderSection(e,t,s,M.section,M.label,o+1,M.points))}
+          </ul>`:p}
+    </li>`}_renderGroup(e,t,s,n=2){let r=this._t,o=`${e}/${t}/${s.key}`,l=this._open.has(o),c=s.system_group!==null&&this.selection?.kind==="object"&&this.selection.entryId===e&&this.selection.node===t&&this.selection.group===s.key,g=s.folder?this._groups[o]:this._objects[o];return d`<li>
       <button
-        class="item depth${n}"
-        ?disabled=${!i.implemented}
+        class="item depth${n} ${c?"selected":""}"
+        ?disabled=${!s.implemented}
         aria-expanded=${l?"true":"false"}
-        @click=${()=>this._groupClicked(e,t,i)}
+        @click=${()=>this._groupClicked(e,t,s)}
       >
-        ${this._caret(l,i.implemented)}
-        <span class="name">${i.label}</span>
-        ${i.implemented?c:d`<span class="chip">${a("tree.later")}</span>`}
+        ${this._caret(l,s.implemented&&s.system_group===null)}
+        <span class="name">${s.label}</span>
+        ${this._dot(this._exported.has(o))}
+        ${s.implemented?p:d`<span class="chip">${r("tree.later")}</span>`}
       </button>
-      ${l?d`${this._status(p,a("tree.no_objects"))}
+      ${l?d`${this._status(g,r("tree.no_objects"))}
             <ul>
-              ${i.folder?this._groups[o]?.items?.map(g=>this._renderGroup(e,t,g,n+1)):this._objects[o]?.items?.map(g=>this._renderObject(e,t,i.key,g,n+1))}
-            </ul>`:c}
-    </li>`}_renderNode(e,t){let i=this._t,n=`${e}/${t.node}`,a=this._open.has(n),o=this._groups[n],l=this.selection?.kind==="node"&&this.selection.entryId===e&&this.selection.node.node===t.node;return d`<li>
+              ${s.folder?this._groups[o]?.items?.map(u=>this._renderGroup(e,t,u,n+1)):this._objects[o]?.items?.map(u=>this._renderObject(e,t,s.key,u,n+1))}
+            </ul>`:p}
+    </li>`}_renderNode(e,t){let s=this._t,n=`${e}/${t.node}`,r=this._open.has(n),o=this._groups[n],l=this.selection?.kind==="node"&&this.selection.entryId===e&&this.selection.node.node===t.node;return d`<li>
       <button
         class="item depth1 ${l?"selected":""}"
-        aria-expanded=${a?"true":"false"}
+        aria-expanded=${r?"true":"false"}
         @click=${()=>this._nodeClicked(e,t)}
       >
-        ${this._caret(a,t.supported)}
-        <span class="name">${i("tree.can_id",{node:t.node})} · ${t.type}</span>
+        ${this._caret(r,t.supported)}
+        <span class="name">${s("tree.can_id",{node:t.node})} · ${t.type}</span>
+        ${this._dot(this._exported.has(n))}
         <span class="value muted small">
           ${t.version?`v${t.version}`:""}
           ${t.serial?` \xB7 ${t.serial}`:""}
-          ${t.supported?"":i("tree.no_menu")}
+          ${t.supported?"":s("tree.no_menu")}
         </span>
-        ${t.changed?d`<span class="chip warning">${i("tree.changed")}</span>`:c}
+        ${t.changed?d`<span class="chip warning">${s("tree.changed")}</span>`:p}
       </button>
-      ${a?d`${this._status(o,i("common.none"))}
+      ${r?d`${this._status(o,s("common.none"))}
             <ul>
-              ${o?.items?.map(p=>this._renderGroup(e,t.node,p))}
-            </ul>`:c}
-    </li>`}_renderCmi(e){let t=this._t,i=this._open.has(e.entry_id),n=this._nodes[e.entry_id];return d`<li>
+              ${o?.items?.map(c=>this._renderGroup(e,t.node,c))}
+            </ul>`:p}
+    </li>`}_renderCmi(e){let t=this._t,s=this._open.has(e.entry_id),n=this._nodes[e.entry_id];return d`<li>
       <button
         class="item depth0"
-        aria-expanded=${i?"true":"false"}
+        aria-expanded=${s?"true":"false"}
         @click=${()=>this._toggle(e.entry_id)}
       >
-        ${this._caret(i)}
+        ${this._caret(s)}
         <span class="name cmi">${e.title}</span>
-        ${e.state==="loaded"?c:d`<span class="chip warning">${t("cmi.not_loaded")}</span>`}
+        ${this._dot(this._exported.has(e.entry_id))}
+        ${e.state==="loaded"?p:d`<span class="chip warning">${t("cmi.not_loaded")}</span>`}
       </button>
-      ${i?d`${this._status(n,t("tree.no_devices"))}
+      ${s?d`${this._status(n,t("tree.no_devices"))}
             <ul>
-              ${n?.items?.map(a=>this._renderNode(e.entry_id,a))}
-            </ul>`:c}
+              ${n?.items?.map(r=>this._renderNode(e.entry_id,r))}
+            </ul>`:p}
     </li>`}render(){return d`<ul class="root">
       ${this.cmis.map(e=>this._renderCmi(e))}
-    </ul>`}};E.styles=[N,P`
+    </ul>`}};A.styles=[N,P`
       ul {
         list-style: none;
         margin: 0;
@@ -743,6 +751,13 @@ var tt=Object.defineProperty;var st=Object.getOwnPropertyDescriptor;var h=(r,s,e
       .name.cmi {
         font-weight: 500;
       }
+      .dot {
+        flex: none;
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--primary-color);
+      }
       .value {
         margin-left: auto;
         overflow-wrap: anywhere;
@@ -773,12 +788,12 @@ var tt=Object.defineProperty;var st=Object.getOwnPropertyDescriptor;var h=(r,s,e
           padding-left: 32px;
         }
       }
-    `],h([_({attribute:!1})],E.prototype,"hass",2),h([_({attribute:!1})],E.prototype,"cmis",2),h([_({attribute:!1})],E.prototype,"selection",2),h([m()],E.prototype,"_open",2),h([m()],E.prototype,"_nodes",2),h([m()],E.prototype,"_groups",2),h([m()],E.prototype,"_objects",2),h([m()],E.prototype,"_links",2);customElements.get("ta-cmi-tree-view")||customElements.define("ta-cmi-tree-view",E);var x=class extends v{constructor(){super(...arguments);this.narrow=!1;this._tab="devices";this._cmis=null;this._pages={};this._selection=null;this._error="";this._publishing=!1;this._published=null;this._store=new re(()=>this.hass,()=>{this._pages=this._store.pages})}get _t(){return j(this.hass.language)}firstUpdated(){this._load()}async _load(){try{this._cmis=await Ue(this.hass),await Promise.all(this._cmis.map(e=>this._store.load(e.entry_id)))}catch(e){this._error=w(this._t,e)}}get _pending(){return Object.entries(this._pages).flatMap(([e,t])=>t.filter(i=>i.draft&&(i.page_id!==null||i.draft.objects.length)).map(i=>({entryId:e,page:i})))}async _publishAll(){let e=this._t;this._publishing=!0,this._published=null;let t={count:0,messages:[]};for(let{entryId:i,page:n}of this._pending){let a=b(n).title;try{let o=await this._store.publish(i,n.id);t.count+=1,o.warnings.length&&t.messages.push({text:`${a}: ${e("pages.warnings",{keys:o.warnings.join(", ")})}`,error:!0})}catch(o){t.messages.push({text:`${a}: ${w(e,o)}`,error:!0})}}this._published=t,this._publishing=!1}_renderPublished(){let e=this._published;if(!e)return c;let t=this._t;return d`<div class="published" role="status">
+    `],h([_({attribute:!1})],A.prototype,"hass",2),h([_({attribute:!1})],A.prototype,"cmis",2),h([_({attribute:!1})],A.prototype,"selection",2),h([_({attribute:!1})],A.prototype,"pages",2),h([m()],A.prototype,"_open",2),h([m()],A.prototype,"_nodes",2),h([m()],A.prototype,"_groups",2),h([m()],A.prototype,"_objects",2),h([m()],A.prototype,"_links",2);customElements.get("ta-cmi-tree-view")||customElements.define("ta-cmi-tree-view",A);var x=class extends ${constructor(){super(...arguments);this.narrow=!1;this._tab="devices";this._cmis=null;this._pages={};this._selection=null;this._error="";this._publishing=!1;this._published=null;this._store=new re(()=>this.hass,()=>{this._pages=this._store.pages})}get _t(){return R(this.hass.language)}firstUpdated(){this._load()}async _load(){try{this._cmis=await Ie(this.hass),await Promise.all(this._cmis.map(e=>this._store.load(e.entry_id)))}catch(e){this._error=w(this._t,e)}}get _pending(){return Object.entries(this._pages).flatMap(([e,t])=>t.filter(s=>s.draft&&(s.page_id!==null||s.draft.objects.length)).map(s=>({entryId:e,page:s})))}async _publishAll(){let e=this._t;this._publishing=!0,this._published=null;let t={count:0,messages:[]};for(let{entryId:s,page:n}of this._pending){let r=b(n).title;try{let o=await this._store.publish(s,n.id);t.count+=1,o.warnings.length&&t.messages.push({text:`${r}: ${e("pages.warnings",{keys:o.warnings.join(", ")})}`,error:!0})}catch(o){t.messages.push({text:`${r}: ${w(e,o)}`,error:!0})}}this._published=t,this._publishing=!1}_renderPublished(){let e=this._published;if(!e)return p;let t=this._t;return d`<div class="published" role="status">
       <div>
         ${e.count?d`<div class="notice">
               ${t("header.published",{count:e.count})}
-            </div>`:c}
-        ${e.messages.map(i=>d`<div class="error">${i.text}</div>`)}
+            </div>`:p}
+        ${e.messages.map(s=>d`<div class="error">${s.text}</div>`)}
       </div>
       <button
         @click=${()=>{this._published=null}}
@@ -812,20 +827,21 @@ var tt=Object.defineProperty;var st=Object.getOwnPropertyDescriptor;var h=(r,s,e
           .hass=${this.hass}
           .cmis=${this._cmis}
           .selection=${this._selection}
+          .pages=${this._pages}
           @select-item=${t=>{this._selection=t.detail}}
         ></ta-cmi-tree-view>
       </div>
       <div class="card details">${this._renderDetails()}</div>
-    </div>`:d`<p class="muted">${e("cmi.empty")}</p>`}_renderTab(e,t=0,i=""){return d`<button
+    </div>`:d`<p class="muted">${e("cmi.empty")}</p>`}_renderTab(e,t=0,s=""){return d`<button
       role="tab"
       class="tab ${this._tab===e?"active":""}"
       aria-selected=${this._tab===e?"true":"false"}
-      title=${i}
+      title=${s}
       @click=${()=>{this._tab=e}}
     >
       ${this._t(`tab.${e}`)}
-      ${t?d`<span class="count">${t}</span>`:c}
-    </button>`}render(){let e=this._pending,t=e.map(({page:i})=>b(i).title).join(", ");return d`
+      ${t?d`<span class="count">${t}</span>`:p}
+    </button>`}render(){let e=this._pending,t=e.map(({page:s})=>b(s).title).join(", ");return d`
       <header>
         <ha-menu-button .hass=${this.hass} .narrow=${this.narrow}></ha-menu-button>
         <h1>TA C.M.I.</h1>
@@ -842,10 +858,10 @@ var tt=Object.defineProperty;var st=Object.getOwnPropertyDescriptor;var h=(r,s,e
             >
               ${this._publishing?this._t("common.loading"):this._t("header.publish")}
               (${e.length})
-            </button>`:c}
+            </button>`:p}
       </header>
       <main>
-        ${this._error?d`<div class="error">${this._error}</div>`:c}
+        ${this._error?d`<div class="error">${this._error}</div>`:p}
         ${this._renderPublished()}
         ${this._renderContent()}
       </main>
@@ -946,4 +962,4 @@ var tt=Object.defineProperty;var st=Object.getOwnPropertyDescriptor;var h=(r,s,e
           max-height: none;
         }
       }
-    `],h([_({attribute:!1})],x.prototype,"hass",2),h([_({type:Boolean})],x.prototype,"narrow",2),h([m()],x.prototype,"_tab",2),h([m()],x.prototype,"_cmis",2),h([m()],x.prototype,"_pages",2),h([m()],x.prototype,"_selection",2),h([m()],x.prototype,"_error",2),h([m()],x.prototype,"_publishing",2),h([m()],x.prototype,"_published",2),h([De("ta-cmi-tree-view")],x.prototype,"_tree",2);customElements.get("ta-cmi-panel")||customElements.define("ta-cmi-panel",x);
+    `],h([_({attribute:!1})],x.prototype,"hass",2),h([_({type:Boolean})],x.prototype,"narrow",2),h([m()],x.prototype,"_tab",2),h([m()],x.prototype,"_cmis",2),h([m()],x.prototype,"_pages",2),h([m()],x.prototype,"_selection",2),h([m()],x.prototype,"_error",2),h([m()],x.prototype,"_publishing",2),h([m()],x.prototype,"_published",2),h([Ue("ta-cmi-tree-view")],x.prototype,"_tree",2);customElements.get("ta-cmi-panel")||customElements.define("ta-cmi-panel",x);

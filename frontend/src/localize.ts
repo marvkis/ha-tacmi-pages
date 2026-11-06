@@ -91,6 +91,10 @@ const en = {
   "section.parameters": "Parameters",
   "section.outputs": "Outputs",
   "details.empty": "No values here.",
+  "details.actions": "Actions",
+  "details.action_confirm":
+    "“{name}” becomes a button in Home Assistant. The controller carries it out on a press without asking again, and some actions, such as deleting counters, cannot be undone. Export it?",
+  "tree.exported": "Exported to an API page",
   "details.complete": "Add what is missing",
   "details.edit_name": "Edit name in Home Assistant: {name}",
   "details.partly": "Partly",
@@ -103,6 +107,9 @@ const en = {
   "schedule.hint":
     "These are 17 values. A time program rarely changes, so a long poll interval is enough for this page.",
   "point.function_day": "Day {number}",
+  "point.function_action": "Action {number}",
+  "point.system_value": "Field {number}",
+  "class.system": "System values",
   "point.function_input": "Input {number}",
   "point.function_output": "Output {number}",
   "point.function_parameter": "Parameter {number}",
@@ -228,6 +235,10 @@ const de: Record<TextKey, string> = {
   "section.parameters": "Parameter",
   "section.outputs": "Ausgänge",
   "details.empty": "Hier gibt es keine Werte.",
+  "details.actions": "Aktionen",
+  "details.action_confirm":
+    "„{name}“ wird in Home Assistant zu einer Schaltfläche. Der Regler führt sie beim Drücken ohne weitere Rückfrage aus, und manche Aktionen, etwa das Löschen von Zählern, lassen sich nicht rückgängig machen. Exportieren?",
+  "tree.exported": "Auf eine API-Page exportiert",
   "details.complete": "Fehlendes ergänzen",
   "details.edit_name": "Name in Home Assistant bearbeiten: {name}",
   "details.partly": "Teilweise",
@@ -240,6 +251,9 @@ const de: Record<TextKey, string> = {
   "schedule.hint":
     "Das sind 17 Werte. Ein Zeitprogramm ändert sich selten, für diese Page reicht ein langes Abfrageintervall.",
   "point.function_day": "Tag {number}",
+  "point.function_action": "Aktion {number}",
+  "point.system_value": "Feld {number}",
+  "class.system": "Systemwerte",
   "point.function_input": "Eingang {number}",
   "point.function_output": "Ausgang {number}",
   "point.function_parameter": "Parameter {number}",
@@ -297,13 +311,18 @@ export function pointLabel(
   objectClass: string,
   point: string,
 ): string {
-  const functionPoint = /^([iopd])(.+)$/.exec(point);
+  if (objectClass === "system") {
+    return t("point.system_value", { number: point.slice(1) });
+  }
+  const functionPoint = /^([iopdat])(.+)$/.exec(point);
   if (objectClass === "function" && functionPoint) {
     const kinds: Record<string, TextKey> = {
       i: "point.function_input",
       o: "point.function_output",
       p: "point.function_parameter",
       d: "point.function_day",
+      a: "point.function_action",
+      t: "point.function_action",
     };
     return t(kinds[functionPoint[1]], { number: functionPoint[2] });
   }

@@ -29,6 +29,8 @@ export interface Group {
   label: string;
   implemented: boolean;
   folder: boolean;
+  /** A list of values, opened by selecting it: the sub-index they are read with. */
+  system_group: number | null;
 }
 
 export interface CmiObject {
@@ -49,6 +51,8 @@ export interface Point {
   section?: string | null;
   value: string | null;
   changeable: boolean;
+  /** An action that a page offers as a button, it has no value. */
+  action?: boolean;
 }
 
 export interface SettingRow {
@@ -71,9 +75,13 @@ export interface Schedule {
 export interface FunctionLink {
   section: string;
   label: string;
+  /** The values on this page, to mark it in the tree when they are exported. */
+  points: string[];
 }
 
 export interface Details {
+  /** Where values are exported to, for a list that is not an object of its own. */
+  object_class?: string;
   section_label?: string | null;
   schedule?: Schedule | null;
   instance: number;

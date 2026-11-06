@@ -173,6 +173,7 @@ class TaCmiPanel extends LitElement {
           .hass=${this.hass}
           .cmis=${this._cmis}
           .selection=${this._selection}
+          .pages=${this._pages}
           @select-item=${(event: CustomEvent<Selection>) => {
             this._selection = event.detail;
           }}

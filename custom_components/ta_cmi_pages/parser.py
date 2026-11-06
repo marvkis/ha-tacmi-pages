@@ -16,6 +16,10 @@ from .units import normalize_unit
 
 _LOGGER = logging.getLogger(__name__)
 
+# the classes of an action on a generated page, not used by pages of the TA-Designer
+CLASS_ACTION = "cmi_action"
+CLASS_ACTION_PULSE = "cmi_action_pulse"
+
 _TIME_RE = re.compile(r"[0-9]{2}:[0-9]{2}")
 _CLOCK_RE = re.compile(r"([0-9]{1,2}):([0-9]{2})")
 _NUMBER_RE = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)")
@@ -28,6 +32,7 @@ class FieldType(StrEnum):
     READ_ONLY = "read_only"
     FORM_VALUE = "form_value"
     BUTTON = "button"
+    ACTION = "action"
     IGNORE = "ignore"
 
 
@@ -61,6 +66,9 @@ class ParsedEntry:
     unit: str | None
     # value of the 'adresse' attribute of the div (used for buttons)
     address: str | None
+    # an action of a generated page: the value to send, and whether it is only held while pressed
+    action_value: str | None = None
+    action_pulse: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -92,7 +100,7 @@ class CmiEntry:
     @property
     def write_address(self) -> str | None:
         """Address to use for change.cgi, or None if the entry is read-only."""
-        if self.parsed.field_type is FieldType.BUTTON:
+        if self.parsed.field_type in (FieldType.BUTTON, FieldType.ACTION):
             return self.parsed.address
         if self.changer is not None:
             return self.changer.address
@@ -103,6 +111,8 @@ class CmiEntry:
         """Home Assistant platform that represents this entry."""
         p = self.parsed
         c = self.changer
+        if p.field_type is FieldType.ACTION:
+            return "button"
         if p.kind is ValueKind.SWITCH:
             if p.field_type is FieldType.BUTTON and p.address:
                 return "switch"
@@ -181,6 +191,8 @@ class _RawEntry:
     address: str | None
     field_type: FieldType
     button_on: bool | None = None
+    action_value: str | None = None
+    action_pulse: bool = False
     text: list[str] = field(default_factory=list)
 
 
@@ -219,8 +231,12 @@ class _PageParser(HTMLParser):
     def _start_entry(self, attrs: dict[str, str | None]) -> None:
         field_type = FieldType.READ_ONLY
         button_on: bool | None = None
+        action_pulse = False
         for flag in (attrs.get("class") or "").split():
-            if flag == "changex2":
+            if flag in (CLASS_ACTION, CLASS_ACTION_PULSE):
+                field_type = FieldType.ACTION
+                action_pulse = flag == CLASS_ACTION_PULSE
+            elif flag == "changex2":
                 field_type = FieldType.FORM_VALUE
             elif flag in ("buttonx2", "taster"):
                 field_type = FieldType.BUTTON
@@ -239,6 +255,8 @@ class _PageParser(HTMLParser):
             address=attrs.get("adresse"),
             field_type=field_type,
             button_on=button_on,
+            action_value=attrs.get("tovalue"),
+            action_pulse=action_pulse,
         )
         self._depth = 1
 
@@ -278,7 +296,7 @@ def parse_page(html: str) -> list[ParsedEntry]:
         if raw.field_type is FieldType.IGNORE:
             continue
 
-        if raw.field_type is FieldType.BUTTON:
+        if raw.field_type in (FieldType.BUTTON, FieldType.ACTION):
             flat = re.sub(r"[\r\n ]+", " ", text.strip())
             space = flat.find(" ")
             if space < 0:
@@ -291,11 +309,13 @@ def parse_page(html: str) -> list[ParsedEntry]:
                 ParsedEntry(
                     short_name=short_name,
                     description=description,
-                    field_type=FieldType.BUTTON,
+                    field_type=raw.field_type,
                     kind=ValueKind.SWITCH,
                     value=raw.button_on is True,
                     unit=None,
                     address=raw.address,
+                    action_value=raw.action_value,
+                    action_pulse=raw.action_pulse,
                 )
             )
             continue

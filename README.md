@@ -123,7 +123,13 @@ Good to know:
 - A **time program** (function type *Schaltuhr*) has one line per group of values: the days of the week as switches and each time
   window as a begin and end time, or the whole program. Home Assistant cannot show the time 24:00, so such an entity is
   `unknown` with the attribute `cmi_value: "24:00"`, and it cannot set this time.
-- A value of a function that has no address in the menu is shown, but cannot be exported. An input of a function can
+- A **blue dot** in the tree marks what is exported, on the value and everything above it, including unpublished changes.
+- **System values** (general, time, date, sun) can be exported as well. The messages of a controller are among the general ones.
+- The **actions** of a function, such as starting a timer, can be exported as buttons. The panel asks before exporting one, and
+  a press in Home Assistant then carries it out **without asking again**, including those that cannot be undone, such as deleting
+  counters. For an action the menu only holds while pressed, such as moving a blind, a press holds it for one second.
+- A value of a function that has no address in the menu is shown, but cannot be exported. Total counters are among the outputs
+  of a function. An input of a function can
   only be changed while it has a fixed value and does not come from a sensor.
 - **Entity IDs are stable.** Renaming a value or the object on the controller keeps the entity. Removing a value
   from a page removes its entity at the next publish, and so does changing **Changeable**, because that changes the

@@ -48,7 +48,7 @@ custom_components/ta_cmi_pages/
   frontend/         checked-in bundle of the panel, built from ../../frontend
   config_flow.py    config + options flow, reauth
   entity.py         shared base entity
-  <platform>.py     binary_sensor, number, select, sensor, switch, time
+  <platform>.py     binary_sensor, button, number, select, sensor, switch, time
   const.py          constants
 frontend/               sources of the panel (Lit, TypeScript); not shipped
   src/page-store.ts     every change to a page goes through this queue
@@ -177,5 +177,7 @@ component symlinked in, plus a fake C.M.I. See `../ha-dev/README.md`. Restart HA
 - Changing a day and a time of a time program through their entities was verified on a real C.M.I.
 - Every value the parser finds on the pages of all function types was compared with an API page on a real C.M.I. Their numbers
   are kept in `tests/test_menu.py` (from `tests/fixtures/function_pages.json.gz`), so that nothing drops out unseen. Values without
-  an address in the menu (e.g. total counters) cannot be exported, and the buttons of functions are not offered.
+  an address in the menu cannot be exported: they repeat inputs or outputs, except for 8 of them (`seit`, `um`, `Status`,
+  `Kalibrierwert`). Matching them by value would risk entities with a wrong value, so it was left out on purpose.
+- The actions of functions were not pressed on a real C.M.I., only their requests are tested against what the menu sends.
 - The file of a generated page stays on the SD card when its subentry is deleted through the integration card.

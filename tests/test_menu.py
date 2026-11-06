@@ -205,6 +205,16 @@ def test_coverage_of_all_function_types() -> None:
         for value in values:
             if value.point:
                 addressing.function_data_point(value.point)
+    actions = [
+        action
+        for code, html in pages.items()
+        if code.endswith("5c05")
+        for action in menu.parse_function_actions(html)
+    ]
+    # all buttons of the parameter pages; "Funktion löschen" is on the general page
+    assert len(actions) == 39
+    assert all(addressing.function_data_point(a.point).action_index for a in actions)
+    assert {a.point for a in actions if a.label == "Jalousie auf"} == {"t4F01v1"}
     assert parsed == {"inputs": 350, "parameters": 280, "outputs": 386, "sub": 170}
     assert exportable == {"inputs": 350, "parameters": 228, "outputs": 386, "sub": 162}
     assert len(schedules) == 7
@@ -311,6 +321,64 @@ def test_parameter_without_a_label_continues_the_row_before() -> None:
         '<div class="VALUE"><div class="VALUE_C_FULL" adresse="10948100a87">unbenutzt</div></div>'
     )
     assert menu.parse_function_page(sole, "sub:5c11", fallback_label="Quelle")[0].label == "Quelle"
+
+
+def test_action_of_a_function_is_generated_and_parsed() -> None:
+    action = addressing.PageObject(10, "function", 41, "a4812v3", "Kalibrierung")
+    assert action.write_address == "0A00284812" + "1F00"
+    pulse = addressing.PageObject(10, "function", 14, "t4F01v1", "Auf")
+    source = page_builder.build_page([action, pulse])
+    entries = parser.parse_page(_rendered(source, ""))
+    assert [(e.short_name, e.description, e.action_value, e.action_pulse) for e in entries] == [
+        ("n10_fn41_a4812v3", "Kalibrierung", "3", False),
+        ("n10_fn14_t4F01v1", "Auf", "1", True),
+    ]
+    assert parser.CmiEntry(entries[0]).platform == "button"
+    assert parser.CmiEntry(entries[0]).write_address == "0A00284812" + "1F00"
+
+
+def test_deleting_a_function_is_not_an_action() -> None:
+    html = '<div class="BUTTON" badresse="0a000048001f00" tovalue="0">Funktion löschen</div>'
+    assert menu.parse_function_actions(html) == []
+    with pytest.raises(ValueError, match="unknown"):
+        addressing.function_data_point("a4800v0")
+
+
+def test_action_rows_without_address_or_value_are_left_out() -> None:
+    assert menu.parse_function_actions('<div class="BUTTON">x</div>') == []
+    html = '<div class="TASTER" badresse="0a000d4f011f00" tovalue="1">Auf</div>'
+    assert [(a.point, a.label) for a in menu.parse_function_actions(html)] == [("t4F01v1", "Auf")]
+
+
+@pytest.mark.parametrize(
+    ("group", "position", "point"),
+    [
+        (1, 0, "s2490"),  # Reglerstart
+        (1, 1, "s2491"),  # Sensorfehler Eingänge
+        (1, 5, "s2495"),  # Netzwerkfehler DL
+        (1, 6, "s2497"),  # CAN-Knoten, after the field the menu leaves out
+        (1, 8, "s2499"),  # Meldung
+        (1, 15, "s24A0"),  # Handbetrieb DL
+        (2, 7, "s2497"),  # Uhrzeit
+        (3, 9, "s2499"),  # Wochenimpuls
+        (4, 12, "s249C"),  # Sonnenuntergang (Richtung)
+        (1, 16, None),
+        (2, 8, None),
+        (9, 0, None),
+    ],
+)
+def test_system_points_follow_the_menu(group: int, position: int, point: str | None) -> None:
+    assert addressing.system_point(group, position) == point
+
+
+def test_system_value_address_has_its_group_as_sub_index() -> None:
+    obj = addressing.PageObject(10, "system", 2, "s2497", "Uhrzeit")
+    assert obj.read_address == "10124970A87"
+    assert obj.write_address is None
+    assert obj.key == "n10_sys2_s2497"
+    for bad in ("s2000", "s24B0", "2490"):
+        with pytest.raises(ValueError, match="unknown"):
+            addressing.system_data_point(bad)
 
 
 def test_section_of_a_function() -> None:

@@ -47,6 +47,8 @@ interface Row {
   objects: PageObject[];
   changeable: boolean;
   hint?: string;
+  /** An action: exporting it asks first, like the menu of the controller when pressing it. */
+  action?: boolean;
 }
 
 /** Summary and current values of an object, and its links to API pages. */
@@ -137,8 +139,8 @@ export class ObjectDetails extends LitElement {
   private _newObject(point: string, description: string): PageObject {
     return {
       node: this.node,
-      object_class: this.group,
-      instance: this.instance,
+      object_class: this._details?.object_class ?? this.group,
+      instance: this._details?.instance ?? this.instance,
       point,
       description,
       writable: false,
@@ -148,13 +150,18 @@ export class ObjectDetails extends LitElement {
   private _pointRow(point: Point): Row {
     const label = this._pointLabel(point);
     const name = this._details?.name ?? "";
-    const description =
-      point.point === MAIN_POINT ? name : `${name} ${label}`.trim();
+    // the label of a system value says it all, its list is only a grouping
+    const description = this._details?.object_class
+      ? label
+      : point.point === MAIN_POINT
+        ? name
+        : `${name} ${label}`.trim();
     return {
       id: point.point ?? label,
       label,
       value: point.value,
-      emptyHint: this._t("details.no_value"),
+      emptyHint: point.action ? undefined : this._t("details.no_value"),
+      action: point.action,
       objects: point.point
         ? [this._newObject(point.point, description)]
         : [],
@@ -224,9 +231,19 @@ export class ObjectDetails extends LitElement {
     }
   }
 
+  private _confirmed(row: Row): boolean {
+    return (
+      !row.action ||
+      confirm(this._t("details.action_confirm", { name: row.label }))
+    );
+  }
+
   /** Add what is not on the page yet; what is there keeps its name and setting. */
   private _addToPage(page: Page, row: Row): void {
     this._closeExport();
+    if (!this._confirmed(row)) {
+      return;
+    }
     void this._edit(page, (objects) => [
       ...objects,
       ...row.objects.filter(
@@ -320,6 +337,10 @@ export class ObjectDetails extends LitElement {
   }
 
   private async _createPage(row: Row): Promise<void> {
+    if (!this._confirmed(row)) {
+      this._closeExport();
+      return;
+    }
     this._error = "";
     try {
       await this.store.create(this.entryId, {
@@ -539,7 +560,11 @@ export class ObjectDetails extends LitElement {
     }
     return html`
       <div class="row">
-        <h2>${details.instance}: ${details.name}</h2>
+        <h2>
+          ${details.object_class
+            ? details.name
+            : `${details.instance}: ${details.name}`}
+        </h2>
         ${details.pair ? html`<span class="chip">${t("tree.pair")}</span>` : nothing}
         <span class="spacer"></span>
         <button ?disabled=${this._loading} @click=${() => this._load(true)}>
@@ -547,14 +572,16 @@ export class ObjectDetails extends LitElement {
         </button>
       </div>
       ${this._error ? html`<div class="error">${this._error}</div>` : nothing}
-      <h3>${t("details.summary")}</h3>
-      <dl>
-        ${Object.entries(details.fields).map(
-          ([key, value]) =>
-            html`<dt>${t(`field.${key}` as TextKey)}</dt>
-              <dd>${value ?? "–"}</dd>`,
-        )}
-      </dl>
+      ${Object.keys(details.fields).length
+        ? html`<h3>${t("details.summary")}</h3>
+            <dl>
+              ${Object.entries(details.fields).map(
+                ([key, value]) =>
+                  html`<dt>${t(`field.${key}` as TextKey)}</dt>
+                    <dd>${value ?? "–"}</dd>`,
+              )}
+            </dl>`
+        : nothing}
       ${details.settings.length
         ? html`<details>
             <summary>${t("details.settings")}</summary>
@@ -578,8 +605,10 @@ export class ObjectDetails extends LitElement {
         ? nothing
         : html`<p class="muted small">${t("details.empty")}</p>`}
       ${details.points.map((point, position) => {
-        const heading = point.section ?? null;
-        const previous = details.points[position - 1]?.section ?? null;
+        const headingOf = (other?: Point) =>
+          other?.action ? t("details.actions") : (other?.section ?? null);
+        const heading = headingOf(point);
+        const previous = headingOf(details.points[position - 1]);
         return html`${heading && heading !== previous
           ? html`<div class="point-section muted small">${heading}</div>`
           : nothing}

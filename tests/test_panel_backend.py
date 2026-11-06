@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import re
 from typing import Any
+from unittest.mock import patch
 
 import aiohttp
 import pytest
@@ -29,6 +30,7 @@ MAIN_MENU = (
     '<div class="menubutton" fadresse="0a045800"><div></div><span>Ausgänge</span></div>'
     '<div class="menubutton" fadresse="0a055800"><div></div><span>Funktionen</span></div>'
     '<div class="menubutton" fadresse="0a075800"><div></div><span>CAN-Bus</span></div>'
+    '<div class="menubutton" fadresse="0a0e5800"><div></div><span>Systemwerte</span></div>'
     '<div class="menubutton" fadresse="0a0b5800"><div></div><span>Version</span></div>'
 )
 FUNCTION_SCHEDULE = (
@@ -37,6 +39,17 @@ FUNCTION_SCHEDULE = (
     '<div class="AKT" badresse="0a00004818b000">Mo</div><div  badresse="0a00004819b000">Di</div>'
     '</div>\n<div class="ZEITF"><div class="VALUE_C TIME" adresse="10048480a87">05:30</div>'
     '<span>-</span><div class="VALUE_C TIME" adresse="100486b0a87">23:00</div></div></div>'
+)
+SYSTEM_MENU = (
+    '<div class="HEADLINE">Systemwerte</div><div class="BOX BOX_BUS_IN" fadresse="0ac45800">'
+    '<div class="bez">Allgemein</div></div><div class="BOX BOX_BUS_IN" fadresse="0ac55800">'
+    '<div class="bez">Zeit</div></div>'
+)
+SYSTEM_GENERAL = (
+    '<div class="HEADLINE">Systemwerte</div><div class="BOX BOX_BUS_IN">'
+    '<div class="bez">Reglerstart</div><div class="val"><div>OFF</div></div></div>'
+    '<div class="BOX BOX_BUS_IN">'
+    '<div class="bez">Sensorfehler</div><div class="val"><div>No</div></div></div>'
 )
 FUNCTION_LIST = (
     '<div class="HEADLINE">Funktionen</div><div class="BOX BOX_FKT"><div class="bez">1: -----</div>'
@@ -61,7 +74,9 @@ FUNCTION_PARAMETERS = (
     '<div class="VALUE"><div class="VALUE_B">Modus'
     '</div><div class="VALUE_C" adresse="10048110a87">Normal</div></div><div class="VALUE">'
     '<div class="VALUE_B">Sollwert</div><div class="VALUE_NC">60.0 °C</div></div>'
-    '<div class="LINK" fadresse="0a005c11">Zeitprogramm</div></div>'
+    '<div class="LINK" fadresse="0a005c11">Zeitprogramm</div>'
+    '<div class="BUTTON" badresse="0a00004f001f00" tovalue="1">Zähler löschen</div>'
+    '<div class="TASTER" badresse="0a00004f011f00" tovalue="1">Jalousie auf</div></div>'
 )
 CAN_OUTPUTS = (
     '<div class="HEADLINE">CAN-Bus</div><div class="BOX BOX_BUS_OUT"><div class="bez">1: Soll</div>'
@@ -147,6 +162,7 @@ class FakeCmi:
             "2250": "7.5 °C",
             "2D01": "60.0 °C",
             "2B05": "ON",
+            "2490": "OFF",
             "2811": "Normal",
             "2800": "Mischerregelung",
             "2848": "05:30",
@@ -182,6 +198,9 @@ class FakeCmi:
             "0a025800": INPUTS,
             "0a035800": FIXED_VALUES,
             "0a055800": FUNCTION_LIST,
+            "0a0e5800": SYSTEM_MENU,
+            "0ac45800": SYSTEM_GENERAL,
+            "0ac55800": SYSTEM_GENERAL,
             "0a005c07": FUNCTION_OUTPUTS,
             "0a075800": CAN_MENU,
             "0a205800": CAN_INPUTS,
@@ -383,6 +402,7 @@ async def test_tree_shows_devices_groups_and_used_objects(ws: Any) -> None:
         ("output", "Ausgänge", True, False),
         ("function", "Funktionen", True, False),
         ("can_bus", "CAN-Bus", True, True),
+        ("system", "Systemwerte", True, True),
     ]
     objects = (await ws("get_objects", node=10, group="input"))["result"]
     assert objects == [{"instance": 1, "name": "Vorlauf", "values": ["17.8 °C"], "pair": False}]
@@ -584,6 +604,7 @@ async def test_function_outputs_need_no_password(ws: Any) -> None:
             "section": None,
             "value": "60.0 °C",
             "changeable": False,
+            "action": False,
         }
     ]
 
@@ -606,10 +627,88 @@ async def test_function_values_with_a_password(ws: Any) -> None:
     parameters = (
         await ws("get_details", node=10, group="function", instance=1, section="parameters")
     )["result"]["points"]
-    assert [(p["point"], p["label"], p["changeable"]) for p in parameters] == [
-        ("p2811", "Modus", True),
-        (None, "Sollwert", False),
+    assert [(p["point"], p["label"], p["changeable"], p["action"]) for p in parameters] == [
+        ("p2811", "Modus", True, False),
+        (None, "Sollwert", False, False),
+        ("a4F00v1", "Zähler löschen", False, True),
+        ("t4F01v1", "Jalousie auf", False, True),
     ]
+
+
+async def test_action_is_published_and_pressed(
+    hass: HomeAssistant, ws: Any, aioclient_mock: Any
+) -> None:
+    def obj(point: str, description: str) -> dict[str, Any]:
+        return {
+            "node": 10,
+            "object_class": "function",
+            "instance": 1,
+            "point": point,
+            "description": description,
+        }
+
+    aioclient_mock.get(f"{BASE}/INCLUDE/change.cgi", text="ok")
+    page = await _draft(ws, [obj("a4F00v1", "Aktion"), obj("t4F01v1", "Halten")])
+    result = (await ws("publish_page", page=page))["result"]
+    await hass.async_block_till_done()
+    assert result["warnings"] == []
+    registry = er.async_get(hass)
+
+    def changes() -> list[str]:
+        return [
+            str(url.query_string)
+            for _m, url, _d, _h in aioclient_mock.mock_calls
+            if url.path.endswith("/change.cgi")
+        ]
+
+    entity = registry.async_get_entity_id("button", DOMAIN, f"{result['id']}_n10_fn1_a4F00v1")
+    await hass.services.async_call("button", "press", {"entity_id": entity}, blocking=True)
+    assert changes() == ["changeadrx2=0A00004F001F00&changetox2=1"]
+
+    held = registry.async_get_entity_id("button", DOMAIN, f"{result['id']}_n10_fn1_t4F01v1")
+    with patch("custom_components.ta_cmi_pages.coordinator.ACTION_PULSE_SECONDS", 0):
+        await hass.services.async_call("button", "press", {"entity_id": held}, blocking=True)
+    assert changes()[1:] == [
+        "changeadrx2=0A00004F011F00&changetox2=1",
+        "changeadrx2=0A00004F011F00&changetox2=0",
+    ]
+
+
+async def test_system_values_are_listed_by_their_position(hass: HomeAssistant, ws: Any) -> None:
+    groups = (await ws("get_groups", node=10, parent="system"))["result"]
+    assert [(g["key"], g["label"], g["system_group"]) for g in groups] == [
+        ("system_1", "Allgemein", 1),
+        ("system_2", "Zeit", 2),
+    ]
+    details = (await ws("get_details", node=10, group="system_1", instance=1))["result"]
+    assert details["object_class"] == "system"
+    assert details["instance"] == 1
+    assert details["name"] == "Allgemein"
+    assert [(p["point"], p["label"], p["value"]) for p in details["points"]] == [
+        ("s2490", "Reglerstart", "OFF"),
+        ("s2491", "Sensorfehler", "No"),
+    ]
+    fields = (await ws("get_details", node=10, group="system_2", instance=1))["result"]
+    assert fields["instance"] == 2
+
+    page = await _draft(
+        ws,
+        [
+            {
+                "node": 10,
+                "object_class": "system",
+                "instance": 1,
+                "point": "s2490",
+                "description": "Reglerstart",
+            }
+        ],
+    )
+    result = (await ws("publish_page", page=page))["result"]
+    await hass.async_block_till_done()
+    assert result["warnings"] == []
+    assert er.async_get(hass).async_get_entity_id(
+        "binary_sensor", DOMAIN, f"{result['id']}_n10_sys1_s2490"
+    )
 
 
 @pytest.mark.parametrize("section", ["nope", "sub:5c01", "sub:xyz"])
@@ -621,7 +720,13 @@ async def test_function_of_an_unknown_section(ws: Any, section: str) -> None:
 async def test_function_links_and_sub_page(ws: Any, aioclient_mock: Any) -> None:
     assert (await ws("set_credentials", node=10, level="experte", password="128"))["success"]
     links = (await ws("get_function_links", node=10, instance=1))["result"]
-    assert links == [{"section": "sub:5c11", "label": "Zeitprogramm"}]
+    assert links == [
+        {
+            "section": "sub:5c11",
+            "label": "Zeitprogramm",
+            "points": ["d2818", "d2819", "p2848", "p286B"],
+        }
+    ]
     menus = _requests(aioclient_mock, "/devpagex.cgi")
     assert (await ws("get_function_links", node=10, instance=1))["result"] == links
     assert _requests(aioclient_mock, "/devpagex.cgi") == menus

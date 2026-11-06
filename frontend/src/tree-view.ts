@@ -8,9 +8,11 @@ import {
   getGroups,
   getNodes,
   getObjects,
+  workingCopy,
   type Cmi,
   type CmiObject,
   type DeviceNode,
+  type Page,
   type FunctionLink,
   type Group,
   type Hass,
@@ -31,6 +33,12 @@ export type Selection =
 
 const FUNCTION_GROUP = "function";
 const PARAMETERS = "parameters";
+// the folder above a list of bus objects, by the name of its class
+const PARENT_PREFIXES: [string, string][] = [
+  ["can_", "can_bus"],
+  ["dl_", "dl_bus"],
+  ["modbus_", "modbus"],
+];
 const FUNCTION_SECTIONS = ["inputs", PARAMETERS, "outputs"];
 
 /** One level of the tree that is read when it is opened. */
@@ -44,6 +52,7 @@ export class TreeView extends LitElement {
   @property({ attribute: false }) hass!: Hass;
   @property({ attribute: false }) cmis: Cmi[] = [];
   @property({ attribute: false }) selection: Selection | null = null;
+  @property({ attribute: false }) pages: Record<string, Page[]> = {};
 
   @state() private _open = new Set<string>();
   @state() private _nodes: Record<string, Branch<DeviceNode>> = {};
@@ -55,7 +64,60 @@ export class TreeView extends LitElement {
     return translator(this.hass.language);
   }
 
+  /** What is exported, by the paths of the tree: an entry is marked with all above it. */
+  private _exported = new Set<string>();
+  private _exportedPoints = new Map<string, Set<string>>();
+
+  private _collectExported(): void {
+    this._exported = new Set();
+    this._exportedPoints = new Map();
+    const add = (key: string) => this._exported.add(key);
+    for (const [entryId, pages] of Object.entries(this.pages)) {
+      for (const page of pages) {
+        for (const obj of workingCopy(page).objects) {
+          const device = `${entryId}/${obj.node}`;
+          const objectClass = `${device}/${obj.object_class}`;
+          add(entryId);
+          add(device);
+          add(objectClass);
+          add(`${objectClass}/${obj.instance}`);
+          const parent = PARENT_PREFIXES.find(([prefix]) =>
+            obj.object_class.startsWith(prefix),
+          );
+          if (parent) {
+            add(`${device}/${parent[1]}`);
+          }
+          if (obj.object_class === "system") {
+            add(`${device}/system_${obj.instance}`);
+          }
+          if (obj.object_class === FUNCTION_GROUP) {
+            const section = obj.point.startsWith("i")
+              ? "inputs"
+              : obj.point.startsWith("o")
+                ? "outputs"
+                : PARAMETERS;
+            add(`${objectClass}/${obj.instance}/${section}`);
+            const key = `${objectClass}/${obj.instance}`;
+            const points = this._exportedPoints.get(key) ?? new Set<string>();
+            this._exportedPoints.set(key, points.add(obj.point));
+          }
+        }
+      }
+    }
+  }
+
+  private _dot(exported: boolean) {
+    if (!exported) {
+      return nothing;
+    }
+    const title = this._t("tree.exported");
+    return html`<span class="dot" title=${title} aria-label=${title}></span>`;
+  }
+
   protected override willUpdate(changed: Map<string, unknown>): void {
+    if (changed.has("pages")) {
+      this._collectExported();
+    }
     if (changed.has("cmis")) {
       for (const cmi of this.cmis) {
         if (!this._nodes[cmi.entry_id]) {
@@ -118,6 +180,17 @@ export class TreeView extends LitElement {
 
   private _groupClicked(entryId: string, node: number, group: Group): void {
     const key = `${entryId}/${node}/${group.key}`;
+    if (group.system_group !== null) {
+      this._select({
+        kind: "object",
+        entryId,
+        node,
+        group: group.key,
+        instance: group.system_group,
+        section: null,
+      });
+      return;
+    }
     if (!group.implemented || !this._toggle(key)) {
       return;
     }
@@ -300,6 +373,9 @@ export class TreeView extends LitElement {
       >
         ${this._caret(false, false)}
         <span class="name">${object.instance}: ${object.name}</span>
+        ${this._dot(
+          this._exported.has(`${entryId}/${node}/${group}/${object.instance}`),
+        )}
         <span class="value muted small">${object.values.join(" · ")}</span>
       </button>
     </li>`;
@@ -324,6 +400,7 @@ export class TreeView extends LitElement {
       >
         ${this._caret(open)}
         <span class="name">${object.instance}: ${name}</span>
+        ${this._dot(this._exported.has(key))}
         ${!object.unnamed && object.function_type
           ? html`<span class="value muted small">${object.function_type}</span>`
           : nothing}
@@ -352,6 +429,7 @@ export class TreeView extends LitElement {
     section: string,
     label: string,
     depth: number,
+    points?: string[],
   ): TemplateResult {
     const selection = this.selection;
     const selected =
@@ -392,6 +470,16 @@ export class TreeView extends LitElement {
       >
         ${this._caret(open, canOpen)}
         <span class="name">${label}</span>
+        ${this._dot(
+          this._exported.has(
+            `${entryId}/${node}/${FUNCTION_GROUP}/${instance}/${section}`,
+          ) ||
+            (points ?? []).some((point) =>
+              this._exportedPoints
+                .get(`${entryId}/${node}/${FUNCTION_GROUP}/${instance}`)
+                ?.has(point),
+            ),
+        )}
       </button>
       ${open && links?.items?.length
         ? html`<ul>
@@ -403,6 +491,7 @@ export class TreeView extends LitElement {
                 link.section,
                 link.label,
                 depth + 1,
+                link.points,
               ),
             )}
           </ul>`
@@ -419,18 +508,25 @@ export class TreeView extends LitElement {
     const t = this._t;
     const key = `${entryId}/${node}/${group.key}`;
     const open = this._open.has(key);
+    const systemSelected =
+      group.system_group !== null &&
+      this.selection?.kind === "object" &&
+      this.selection.entryId === entryId &&
+      this.selection.node === node &&
+      this.selection.group === group.key;
     const children: Branch<unknown> | undefined = group.folder
       ? this._groups[key]
       : this._objects[key];
     return html`<li>
       <button
-        class="item depth${depth}"
+        class="item depth${depth} ${systemSelected ? "selected" : ""}"
         ?disabled=${!group.implemented}
         aria-expanded=${open ? "true" : "false"}
         @click=${() => this._groupClicked(entryId, node, group)}
       >
-        ${this._caret(open, group.implemented)}
+        ${this._caret(open, group.implemented && group.system_group === null)}
         <span class="name">${group.label}</span>
+        ${this._dot(this._exported.has(key))}
         ${group.implemented
           ? nothing
           : html`<span class="chip">${t("tree.later")}</span>`}
@@ -473,6 +569,7 @@ export class TreeView extends LitElement {
       >
         ${this._caret(open, node.supported)}
         <span class="name">${t("tree.can_id", { node: node.node })} · ${node.type}</span>
+        ${this._dot(this._exported.has(key))}
         <span class="value muted small">
           ${node.version ? `v${node.version}` : ""}
           ${node.serial ? ` · ${node.serial}` : ""}
@@ -505,6 +602,7 @@ export class TreeView extends LitElement {
       >
         ${this._caret(open)}
         <span class="name cmi">${cmi.title}</span>
+        ${this._dot(this._exported.has(cmi.entry_id))}
         ${cmi.state === "loaded"
           ? nothing
           : html`<span class="chip warning">${t("cmi.not_loaded")}</span>`}
@@ -583,6 +681,13 @@ export class TreeView extends LitElement {
       }
       .name.cmi {
         font-weight: 500;
+      }
+      .dot {
+        flex: none;
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--primary-color);
       }
       .value {
         margin-left: auto;

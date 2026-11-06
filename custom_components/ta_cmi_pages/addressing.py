@@ -40,6 +40,11 @@ class DataPoint:
     counter_row: int | None = None
     # an on/off value that a page shows and changes as a button, like the days of a time program
     button: bool = False
+    # an action of a function, which has no value: what to send, and whether it is only held
+    # while pressed
+    action_index: int | None = None
+    action_value: str | None = None
+    action_pulse: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -58,11 +63,13 @@ class ObjectClass:
     parent: str | None = None
     # the values depend on the object, see function_data_point
     has_dynamic_points: bool = False
+    # a list of values without objects; the group of the system values it shows
+    system_group: int | None = None
 
     @property
     def implemented(self) -> bool:
         """Return True if this entry can be opened in the panel."""
-        return self.is_folder or self.has_objects
+        return self.is_folder or self.has_objects or self.system_group is not None
 
     @property
     def has_objects(self) -> bool:
@@ -170,6 +177,11 @@ OBJECT_CLASSES: dict[str, ObjectClass] = {
         _bus_input("dl_input", "dli", 0x30, "dl_bus", 0x5885, 0x2100),
         _bus_output("dl_output", "dlo", 0x31, "dl_bus", 0x58C5, 0x2180, 0x2192),
         ObjectClass(key="modbus", short="mb", menu=0x12, is_folder=True),
+        ObjectClass(key="system", short="sys", menu=0x0E, is_folder=True),
+        ObjectClass(key="system_1", short="sys1", menu=0xC4, parent="system", system_group=1),
+        ObjectClass(key="system_2", short="sys2", menu=0xC5, parent="system", system_group=2),
+        ObjectClass(key="system_3", short="sys3", menu=0xC6, parent="system", system_group=3),
+        ObjectClass(key="system_4", short="sys4", menu=0xC7, parent="system", system_group=4),
         _bus_input("modbus_input", "mbi", 0x37, "modbus", 0x5B85, 0x2700),
         _bus_output("modbus_output", "mbo", 0x38, "modbus", 0x5BC5, 0x2780, 0x279C),
     )
@@ -193,6 +205,42 @@ _FUNCTION_INPUT_WRITE = 0x4B04
 _FUNCTION_INPUT_PAGE = 0x5C20
 _FUNCTION_PARAMETERS = range(0x2810, 0x2B00)
 _FUNCTION_POINT_RE = re.compile(r"([io])([1-9][0-9]{0,2})|([pd])([0-9A-F]{4})")
+_FUNCTION_ACTION_RE = re.compile(r"([at])([0-9A-F]{4})v([0-9]{1,3})")
+# "Funktion löschen" is at 4800: it takes the function off the controller and is not an action
+_FUNCTION_ACTIONS = (range(0x4810, 0x4B00), range(0x4F00, 0x5000))
+_ACTION_FORMAT = "1F00"
+
+# System values: the group is the sub-index and the position in the menu gives the field.
+SYSTEM_OBJECT_CLASS = "system"
+_SYSTEM_FIRST_FIELD = 0x2490
+# the general group has a field between the network errors and the CAN node the menu does not show
+_SYSTEM_GENERAL_GAP = 6
+_SYSTEM_GROUP_SIZES = {1: 16, 2: 8, 3: 10, 4: 13}
+_SYSTEM_POINT_RE = re.compile(r"s([0-9A-F]{4})")
+
+
+def system_point(group: int, position: int) -> str | None:
+    """Return the data point at a 0-based position of a list of system values."""
+    if position >= _SYSTEM_GROUP_SIZES.get(group, 0):
+        return None
+    gap = 1 if group == 1 and position >= _SYSTEM_GENERAL_GAP else 0
+    return f"s{_SYSTEM_FIRST_FIELD + position + gap:04X}"
+
+
+def system_data_point(point: str) -> DataPoint:
+    """Return a system value; raises ValueError if the name is not valid."""
+    match = _SYSTEM_POINT_RE.fullmatch(point)
+    index = int(match.group(1), 16) if match else 0
+    if not _SYSTEM_FIRST_FIELD <= index <= _SYSTEM_FIRST_FIELD + 0x10:
+        raise ValueError(f"unknown system value: {point}")
+    return DataPoint(point, index)
+
+
+def function_action_point(write_index: int, value: str, *, pulse: bool) -> str | None:
+    """Return the data point of an action by the index and value the menu sends."""
+    if not value.isdecimal() or not any(write_index in actions for actions in _FUNCTION_ACTIONS):
+        return None
+    return f"{'t' if pulse else 'a'}{write_index:04X}v{value}"
 
 
 def function_section_page(section: str) -> int | None:
@@ -236,6 +284,14 @@ def function_data_point(point: str) -> DataPoint:
     The read index of an output is the one after its link in the menu, and an input has its value
     6 fields per input from 2B05. Both are confirmed by pages of the TA-Designer on real systems.
     """
+    action = _FUNCTION_ACTION_RE.fullmatch(point)
+    if action is not None:
+        kind, index, value = action.groups()
+        if not any(int(index, 16) in actions for actions in _FUNCTION_ACTIONS):
+            raise ValueError(f"unknown action of a function: {point}")
+        return DataPoint(
+            point, 0, action_index=int(index, 16), action_value=value, action_pulse=kind == "t"
+        )
     match = _FUNCTION_POINT_RE.fullmatch(point)
     if match is None:
         raise ValueError(f"unknown value of a function: {point}")
@@ -290,6 +346,8 @@ class PageObject:
         """Return the catalog entry; raises KeyError or ValueError if it does not exist."""
         if OBJECT_CLASSES[self.object_class].has_dynamic_points:
             return function_data_point(self.point)
+        if self.object_class == SYSTEM_OBJECT_CLASS:
+            return system_data_point(self.point)
         return next(
             point for point in OBJECT_CLASSES[self.object_class].points if point.key == self.point
         )
@@ -316,6 +374,11 @@ class PageObject:
     def write_address(self) -> str | None:
         """Return the address for changes, or None if the object stays read-only."""
         point = self.data_point
+        if point.action_index is not None:
+            # the internal address that change.cgi takes, as the menu sends it
+            return (
+                f"{self.node:02X}00{self.instance - 1:02X}{point.action_index:04X}{_ACTION_FORMAT}"
+            )
         write_index = point.write_index
         if not self.writable or write_index is None:
             return None
