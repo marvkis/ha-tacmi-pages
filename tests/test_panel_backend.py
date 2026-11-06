@@ -1,0 +1,547 @@
+"""Tests of the panel backend against a faked C.M.I.: device tree, cache, drafts, publishing."""
+
+from __future__ import annotations
+
+import logging
+import re
+from typing import Any
+
+import aiohttp
+import pytest
+from homeassistant.config_entries import ConfigEntryState, ConfigSubentryData
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant_custom_component.test_util.aiohttp import (
+    AiohttpClientMocker,
+    AiohttpClientMockResponse,
+)
+
+from custom_components.ta_cmi_pages.const import DOMAIN, MAX_PAGE_ID
+
+BASE = "http://cmi.local"
+
+MAIN_MENU = (
+    '<div class="menubutton" fadresse="0a025800"><div></div><span>Eingänge</span></div>'
+    '<div class="menubutton" fadresse="0a035800"><div></div><span>Fixwerte</span></div>'
+    '<div class="menubutton" fadresse="0a045800"><div></div><span>Ausgänge</span></div>'
+    '<div class="menubutton" fadresse="0a0b5800"><div></div><span>Version</span></div>'
+)
+INPUTS = (
+    '<div class="HEADLINE">Eingänge</div><div class="BOX BOX_IN"><div class="bez">1: Vorlauf'
+    '</div><div class="val"><div>17.8 °C</div></div></div>\n'
+    '<div class="BOX BOX_IN"><div class="bez">2: unbenutzt</div></div>'
+)
+OUTPUTS = (
+    '<div class="HEADLINE">Ausgänge</div><div class="BOX BOX_OUT_MIX"><div class="bez">'
+    '1: Mischer</div><div class="val"><div>Auto</div><div>OFF</div></div></div>'
+)
+COUNTERS = (
+    '<div class="HEADLINE">Ausgang 1</div><div class="VALUE"><div class="VALUE_B">Seit</div>'
+    '<div class="VALUE_NC">01.01.2024</div></div><div class="VALUE"><div class="VALUE_B">Gesamt'
+    '</div><div class="VALUE_NC">40m 06s</div></div><div class="VALUE"><div class="VALUE_B">'
+    'Vortag</div><div class="VALUE_NC">20m</div></div><div class="VALUE"><div class="VALUE_B">'
+    'Heute</div><div class="VALUE_NC">5s</div></div>'
+)
+LOGIN = '<div class="HEADLINE">Benutzer</div><div class="afe pw" uadresse="0a0157ff">x</div>'
+SETTINGS = (
+    '<div class="HEADLINE">Eingang 1</div><div class="VALUE"><div class="VALUE_B">Typ</div>'
+    '<div class="VALUE_C" adresse="1">Analog</div></div>'
+)
+
+
+def _version(data_file: str = "a.dat") -> str:
+    return (
+        '<div class="HEADLINE">Version</div><div class="SUBMEN_DT_TEXT">Version: 1.48</div>'
+        '<div class="SUBMEN_DT_TEXT">Seriennummer: UVR610-000000</div>'
+        f'<div class="SUBMEN_DT_TEXT">Funktionsdaten: {data_file}</div>'
+    )
+
+
+def _select(current: str) -> str:
+    return (
+        '<input type="hidden" id="changeadr" name="changeadrx2" value="0A000040101202">'
+        f'<select id="changeto" name="changetox2"><option selected="selected" value="1">{current}'
+        "</option></select>"
+    )
+
+
+READ_ONLY_FORM = '<input type="hidden" id="changeadr" name="changeadrx2" value="0A000040500000">'
+
+
+class FakeCmi:
+    """Stateful C.M.I. behind the aiohttp mock: pages are rendered from the uploaded source."""
+
+    def __init__(self, mock: AiohttpClientMocker) -> None:
+        self.mock = mock
+        self.files = {"1.CGI": b"t <div>hk1 Designer: \r\nc o c 10020500A91\r\nt </div>\r\n."}
+        self.version = _version()
+        self.upload_fails = False
+        self.values = {"2050": "17.8 °C", "20DA": "Auto"}
+
+    def install(self) -> None:
+        """Register the routes; the mock takes the first match."""
+        mock = self.mock
+        mock.get(f"{BASE}/", text="<html></html>")
+        mock.get(f"{BASE}/INCLUDE/datenv-nodes.cgi", text="10,UVR610,UVR610;")
+        mock.get(
+            f"{BASE}/can_knoten.cgi",
+            text='<a href="menupagex.cgi?nodex2=0A005800"></a>',
+        )
+        mock.get(f"{BASE}/INCLUDE/devpagex.cgi", side_effect=self._menu)
+        mock.get(f"{BASE}/INCLUDE/changerx2.cgi", side_effect=self._changer)
+        mock.get(f"{BASE}/INCLUDE/devpagexUser.cgi", side_effect=self._login)
+        mock.get(f"{BASE}/status_ssd.cgi", side_effect=self._listing)
+        mock.post(f"{BASE}/INCLUDE/get.cgi", side_effect=self._upload)
+        mock.get(f"{BASE}/INCLUDE/get.cgi", side_effect=self._delete)
+        mock.get(re.compile(r"/schematic_files/[^/]+\.cgi$"), side_effect=self._page)
+
+    def _response(self, url: Any, text: str = "", status: int = 200) -> Any:
+        return AiohttpClientMockResponse("GET", url, status=status, text=text)
+
+    async def _menu(self, method: str, url: Any, data: Any) -> Any:
+        code = url.query["pagex2"]
+        cookie = (self.mock.mock_calls[-1][3] or {}).get("Cookie")
+        pages = {
+            "0a005800": MAIN_MENU,
+            "0a0b5800": self.version,
+            "0a025800": INPUTS,
+            "0a045800": OUTPUTS,
+            "0a005848": COUNTERS,
+        }
+        if code == "0a005805":
+            return self._response(url, SETTINGS if cookie == "canremote10=20A75EFAA" else LOGIN)
+        return self._response(url, pages.get(code, LOGIN))
+
+    async def _changer(self, method: str, url: Any, data: Any) -> Any:
+        address = url.query["sadrx2"]
+        text = READ_ONLY_FORM
+        if address[3:7] == "2010":
+            text = _select("Analog")
+        elif address[3:7] == "2090":
+            text = _select("Ausgangspaar")
+        elif address[3:7] == "40DA":
+            text = _select("Auto")
+        return self._response(url, text)
+
+    async def _login(self, method: str, url: Any, data: Any) -> Any:
+        answer = "20A75EFAA" if url.query["changeuserx2"] == "0a0257ff128" else "200000000"
+        return self._response(url, answer)
+
+    async def _listing(self, method: str, url: Any, data: Any) -> Any:
+        links = "".join(f'<a href="SD/schematic_files/{name}">x</a>' for name in self.files)
+        return self._response(url, links)
+
+    async def _upload(self, method: str, url: Any, data: Any) -> Any:
+        if self.upload_fails:
+            raise aiohttp.ClientError("upload failed")
+        options, _headers, value = data._fields[0]
+        self.files[options["filename"]] = value
+        return self._response(url, "100#Data upload was successful!")
+
+    async def _delete(self, method: str, url: Any, data: Any) -> Any:
+        name = url.query["ddel"].rsplit("\\", 1)[-1]
+        self.files.pop(name, None)
+        return self._response(url, "0#ok")
+
+    async def _page(self, method: str, url: Any, data: Any) -> Any:
+        name = url.path.rsplit("/", 1)[-1].replace(".cgi", ".CGI")
+        source = self.files.get(name)
+        if source is None:
+            return self._response(url, status=404)
+        out = []
+        for line in source.decode().split("\r\n"):
+            if line.startswith("t "):
+                out.append(line[2:])
+            elif line.startswith("c o c "):
+                out.append(self.values.get(line[9:13], "No data found!"))
+        return self._response(url, "\r\n".join(out))
+
+
+@pytest.fixture
+def fake_cmi(aioclient_mock: AiohttpClientMocker) -> FakeCmi:
+    fake = FakeCmi(aioclient_mock)
+    fake.install()
+    return fake
+
+
+@pytest.fixture
+async def entry(hass: HomeAssistant, fake_cmi: FakeCmi) -> MockConfigEntry:
+    config = MockConfigEntry(
+        domain=DOMAIN,
+        version=2,
+        title="C.M.I. cmi.local",
+        unique_id="cmi.local",
+        data={"host": "cmi.local", "username": "user", "password": "secret"},
+        subentries_data=[
+            ConfigSubentryData(
+                data={"page_id": 1, "scan_interval": 10},
+                subentry_id="designer",
+                subentry_type="page",
+                title="Designer",
+                unique_id="1",
+            )
+        ],
+    )
+    config.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(config.entry_id)
+    await hass.async_block_till_done()
+    return config
+
+
+@pytest.fixture
+async def ws(hass: HomeAssistant, entry: MockConfigEntry, hass_ws_client: Any) -> Any:
+    client = await hass_ws_client(hass)
+    counter = iter(range(1, 1000))
+
+    async def call(command: str, **kwargs: Any) -> dict[str, Any]:
+        await client.send_json(
+            {
+                "id": next(counter),
+                "type": f"{DOMAIN}/{command}",
+                "entry_id": entry.entry_id,
+                **kwargs,
+            }
+        )
+        return await client.receive_json()
+
+    return call
+
+
+def _requests(mock: AiohttpClientMocker, path: str) -> int:
+    return sum(1 for _m, url, _d, _h in mock.mock_calls if url.path.endswith(path))
+
+
+INPUT_VALUE = {
+    "node": 10,
+    "object_class": "input",
+    "instance": 1,
+    "point": "value",
+    "description": "Vorlauf",
+}
+OUTPUT_MODE = {
+    "node": 10,
+    "object_class": "output",
+    "instance": 1,
+    "point": "mode",
+    "description": "Mischer",
+}
+
+
+async def _draft(ws: Any, objects: list[dict[str, Any]], page: str | None = None) -> str:
+    response = await ws("save_draft", page=page, title="Heizung", scan_interval=30, objects=objects)
+    assert response["success"], response
+    return response["result"]["page"]
+
+
+async def test_tree_shows_devices_groups_and_used_objects(ws: Any) -> None:
+    nodes = (await ws("get_nodes"))["result"]
+    assert nodes == [
+        {
+            "node": 10,
+            "type": "UVR610",
+            "supported": True,
+            "version": "1.48",
+            "serial": "UVR610-000000",
+            "changed": False,
+            "credentials": {"fachmann": False, "experte": False},
+        }
+    ]
+    groups = (await ws("get_groups", node=10))["result"]
+    assert [(g["key"], g["label"], g["implemented"]) for g in groups] == [
+        ("input", "Eingänge", True),
+        ("fixed_value", "Fixwerte", False),
+        ("output", "Ausgänge", True),
+    ]
+    objects = (await ws("get_objects", node=10, group="input"))["result"]
+    assert objects == [{"instance": 1, "name": "Vorlauf", "values": ["17.8 °C"], "pair": False}]
+
+
+async def test_details_combine_summary_and_current_values(ws: Any) -> None:
+    details = (await ws("get_details", node=10, group="output", instance=1))["result"]
+    assert details["name"] == "Mischer"
+    assert details["pair"] is True
+    assert details["fields"]["type"] == "Ausgangspaar"
+    assert {p["point"]: (p["value"], p["changeable"]) for p in details["points"]} == {
+        "mode": ("Auto", True),
+        "state": (None, False),
+        "value": ("OFF", False),
+        "hours_total": ("40m 06s", False),
+        "hours_today": ("5s", False),
+    }
+
+
+async def test_details_of_unknown_object(ws: Any) -> None:
+    response = await ws("get_details", node=10, group="input", instance=2 + 40)
+    assert response["error"]["code"] == "not_found"
+
+
+async def test_structure_is_cached_and_values_are_not(ws: Any, aioclient_mock: Any) -> None:
+    await ws("get_nodes")
+    await ws("get_groups", node=10)
+    await ws("get_details", node=10, group="input", instance=1)
+    changers = _requests(aioclient_mock, "/changerx2.cgi")
+    menus = _requests(aioclient_mock, "/devpagex.cgi")
+
+    await ws("get_groups", node=10)
+    await ws("get_details", node=10, group="input", instance=1)
+    assert _requests(aioclient_mock, "/changerx2.cgi") == changers
+    assert _requests(aioclient_mock, "/devpagex.cgi") == menus
+
+    await ws("get_objects", node=10, group="input")
+    assert _requests(aioclient_mock, "/devpagex.cgi") == menus + 1
+
+
+async def test_changed_fingerprint_drops_the_cache_but_not_the_drafts(
+    ws: Any, fake_cmi: FakeCmi, aioclient_mock: Any
+) -> None:
+    await ws("get_nodes")
+    await ws("get_details", node=10, group="input", instance=1)
+    page = await _draft(ws, [INPUT_VALUE])
+    changers = _requests(aioclient_mock, "/changerx2.cgi")
+
+    fake_cmi.version = _version("b.dat")
+    assert (await ws("get_nodes"))["result"][0]["changed"] is True
+    assert (await ws("get_nodes"))["result"][0]["changed"] is False
+
+    await ws("get_details", node=10, group="input", instance=1)
+    assert _requests(aioclient_mock, "/changerx2.cgi") > changers
+    pages = (await ws("list_pages"))["result"]
+    assert next(p for p in pages if p["id"] == page)["draft"]["objects"] == [
+        {**INPUT_VALUE, "writable": False}
+    ]
+
+
+async def test_manual_refresh_reads_again(ws: Any, aioclient_mock: Any) -> None:
+    await ws("get_details", node=10, group="input", instance=1)
+    changers = _requests(aioclient_mock, "/changerx2.cgi")
+    assert (await ws("refresh", node=10))["success"]
+    await ws("get_details", node=10, group="input", instance=1)
+    assert _requests(aioclient_mock, "/changerx2.cgi") > changers
+
+
+async def test_wrong_password_is_rejected(ws: Any) -> None:
+    response = await ws("set_credentials", node=10, level="experte", password="wrong")
+    assert response["error"]["code"] == "invalid_password"
+    nodes = (await ws("get_nodes"))["result"]
+    assert nodes[0]["credentials"] == {"fachmann": False, "experte": False}
+
+
+async def test_password_is_stored_but_never_returned(ws: Any) -> None:
+    assert (await ws("set_credentials", node=10, level="experte", password="128"))["success"]
+    nodes = await ws("get_nodes")
+    assert nodes["result"][0]["credentials"] == {"fachmann": False, "experte": True}
+    assert "128" not in str(nodes["result"])
+    assert (await ws("set_credentials", node=10, level="experte", password=None))["success"]
+    nodes = (await ws("get_nodes"))["result"]
+    assert nodes[0]["credentials"]["experte"] is False
+
+
+async def test_settings_appear_once_a_password_is_stored(ws: Any) -> None:
+    details = (await ws("get_details", node=10, group="input", instance=1))["result"]
+    assert details["settings"] == []
+    assert details["fields"]["type"] == "Analog"
+
+    assert (await ws("set_credentials", node=10, level="experte", password="128"))["success"]
+    details = (await ws("get_details", node=10, group="input", instance=1))["result"]
+    assert details["settings"] == [{"section": None, "label": "Typ", "value": "Analog"}]
+
+
+async def test_password_does_not_reach_the_log_on_a_connection_error(
+    ws: Any, aioclient_mock: Any, caplog: pytest.LogCaptureFixture
+) -> None:
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(f"{BASE}/INCLUDE/devpagexUser.cgi", exc=aiohttp.ClientError("url ...128"))
+    caplog.set_level(logging.DEBUG)
+    response = await ws("set_credentials", node=10, level="experte", password="128")
+    assert response["error"]["code"] == "cannot_connect"
+    assert "128" not in response["error"]["message"]
+    assert "57ff128" not in caplog.text
+
+
+async def test_publish_creates_page_at_the_top_and_entities(
+    hass: HomeAssistant, ws: Any, fake_cmi: FakeCmi, entry: MockConfigEntry
+) -> None:
+    page = await _draft(ws, [INPUT_VALUE])
+    response = await ws("publish_page", page=page)
+    assert response["success"], response
+    assert response["result"]["page_id"] == MAX_PAGE_ID
+    assert response["result"]["warnings"] == []
+    await hass.async_block_till_done()
+
+    assert f"{MAX_PAGE_ID}.CGI" in fake_cmi.files
+    assert entry.state is ConfigEntryState.LOADED
+    subentry = entry.subentries[response["result"]["id"]]
+    assert subentry.title == "Heizung"
+    assert subentry.data["managed"] is True
+    entity_id = er.async_get(hass).async_get_entity_id(
+        "sensor", DOMAIN, f"{subentry.subentry_id}_n10_in1_value"
+    )
+    assert hass.states.get(entity_id).state == "17.8"
+
+    pages = (await ws("list_pages"))["result"]
+    assert next(p for p in pages if p["id"] == subentry.subentry_id)["draft"] is None
+
+
+async def test_next_page_takes_the_next_free_id(
+    hass: HomeAssistant, ws: Any, fake_cmi: FakeCmi
+) -> None:
+    fake_cmi.files[f"{MAX_PAGE_ID}.html"] = b""
+    page = await _draft(ws, [INPUT_VALUE])
+    response = await ws("publish_page", page=page)
+    assert response["result"]["page_id"] == MAX_PAGE_ID - 1
+    await hass.async_block_till_done()
+
+
+async def test_writable_is_opt_in(
+    hass: HomeAssistant, ws: Any, fake_cmi: FakeCmi, entry: MockConfigEntry
+) -> None:
+    page = await _draft(ws, [OUTPUT_MODE])
+    result = (await ws("publish_page", page=page))["result"]
+    await hass.async_block_till_done()
+    assert b"changex2" not in fake_cmi.files[f"{result['page_id']}.CGI"]
+    registry = er.async_get(hass)
+    unique_id = f"{result['id']}_n10_out1_mode"
+    assert registry.async_get_entity_id("sensor", DOMAIN, unique_id)
+
+    await _draft(ws, [{**OUTPUT_MODE, "writable": True}], page=result["id"])
+    assert (await ws("publish_page", page=result["id"]))["success"]
+    await hass.async_block_till_done()
+    assert b"changex2" in fake_cmi.files[f"{result['page_id']}.CGI"]
+    assert registry.async_get_entity_id("sensor", DOMAIN, unique_id) is None
+    assert registry.async_get_entity_id("select", DOMAIN, unique_id)
+
+
+async def test_removed_object_loses_its_entity(hass: HomeAssistant, ws: Any) -> None:
+    page = await _draft(ws, [INPUT_VALUE, OUTPUT_MODE])
+    result = (await ws("publish_page", page=page))["result"]
+    await hass.async_block_till_done()
+    registry = er.async_get(hass)
+    removed = f"{result['id']}_n10_out1_mode"
+    assert registry.async_get_entity_id("sensor", DOMAIN, removed)
+
+    await _draft(ws, [INPUT_VALUE], page=result["id"])
+    assert (await ws("publish_page", page=result["id"]))["success"]
+    await hass.async_block_till_done()
+    assert registry.async_get_entity_id("sensor", DOMAIN, removed) is None
+    assert registry.async_get_entity_id("sensor", DOMAIN, f"{result['id']}_n10_in1_value")
+
+
+async def test_renaming_keeps_the_entity(hass: HomeAssistant, ws: Any) -> None:
+    page = await _draft(ws, [INPUT_VALUE])
+    result = (await ws("publish_page", page=page))["result"]
+    await hass.async_block_till_done()
+    registry = er.async_get(hass)
+    unique_id = f"{result['id']}_n10_in1_value"
+    before = registry.async_get_entity_id("sensor", DOMAIN, unique_id)
+
+    await _draft(ws, [{**INPUT_VALUE, "description": "Neu"}], page=result["id"])
+    assert (await ws("publish_page", page=result["id"]))["success"]
+    await hass.async_block_till_done()
+    assert registry.async_get_entity_id("sensor", DOMAIN, unique_id) == before
+
+
+async def test_page_without_marker_is_never_overwritten(
+    hass: HomeAssistant, ws: Any, fake_cmi: FakeCmi, entry: MockConfigEntry
+) -> None:
+    page = await _draft(ws, [INPUT_VALUE])
+    result = (await ws("publish_page", page=page))["result"]
+    await hass.async_block_till_done()
+    foreign = b"t <div>x Designer: \r\nc o c 10020500A91\r\nt </div>\r\n."
+    fake_cmi.files[f"{result['page_id']}.CGI"] = foreign
+
+    await _draft(ws, [OUTPUT_MODE], page=result["id"])
+    response = await ws("publish_page", page=result["id"])
+    assert response["error"]["code"] == "foreign_page"
+    assert fake_cmi.files[f"{result['page_id']}.CGI"] == foreign
+
+
+async def test_designer_page_stays_read_only(ws: Any, fake_cmi: FakeCmi) -> None:
+    before = dict(fake_cmi.files)
+    response = await ws(
+        "save_draft", page="designer", title="x", scan_interval=10, objects=[INPUT_VALUE]
+    )
+    assert response["error"]["code"] == "foreign_page"
+    assert (await ws("publish_page", page="designer"))["error"]["code"] == "foreign_page"
+    assert (await ws("delete_page", page="designer"))["error"]["code"] == "foreign_page"
+    assert fake_cmi.files == before
+
+
+async def test_failed_upload_keeps_the_draft_and_creates_nothing(
+    ws: Any, fake_cmi: FakeCmi, entry: MockConfigEntry
+) -> None:
+    page = await _draft(ws, [INPUT_VALUE])
+    subentries = set(entry.subentries)
+    fake_cmi.upload_fails = True
+    response = await ws("publish_page", page=page)
+    assert response["error"]["code"] == "cannot_connect"
+    assert set(entry.subentries) == subentries
+    pages = (await ws("list_pages"))["result"]
+    assert next(p for p in pages if p["id"] == page)["draft"] is not None
+
+
+async def test_value_the_cmi_cannot_deliver_is_reported(
+    hass: HomeAssistant, ws: Any, fake_cmi: FakeCmi
+) -> None:
+    del fake_cmi.values["20DA"]
+    page = await _draft(ws, [INPUT_VALUE, OUTPUT_MODE])
+    response = await ws("publish_page", page=page)
+    assert response["result"]["warnings"] == ["n10_out1_mode"]
+    await hass.async_block_till_done()
+
+
+async def test_empty_or_invalid_drafts_are_refused(ws: Any) -> None:
+    page = await _draft(ws, [])
+    assert (await ws("publish_page", page=page))["error"]["code"] == "no_objects"
+    for bad in (
+        [{**INPUT_VALUE, "writable": True}],
+        [INPUT_VALUE, INPUT_VALUE],
+        [{**INPUT_VALUE, "point": "nope"}],
+    ):
+        response = await ws("save_draft", title="x", scan_interval=10, objects=bad)
+        assert response["error"]["code"] == "invalid_object"
+
+
+async def test_delete_removes_file_and_subentry(
+    hass: HomeAssistant, ws: Any, fake_cmi: FakeCmi, entry: MockConfigEntry
+) -> None:
+    page = await _draft(ws, [INPUT_VALUE])
+    result = (await ws("publish_page", page=page))["result"]
+    await hass.async_block_till_done()
+    assert (await ws("delete_page", page=result["id"]))["success"]
+    await hass.async_block_till_done()
+    assert f"{result['page_id']}.CGI" not in fake_cmi.files
+    assert result["id"] not in entry.subentries
+
+
+async def test_panel_works_while_a_page_keeps_the_entry_from_loading(
+    hass: HomeAssistant, ws: Any, fake_cmi: FakeCmi, entry: MockConfigEntry
+) -> None:
+    await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert (await ws("get_nodes"))["success"]
+
+
+async def test_non_admin_is_refused(
+    hass: HomeAssistant, entry: MockConfigEntry, hass_ws_client: Any, hass_admin_user: Any
+) -> None:
+    hass_admin_user.groups = []
+    client = await hass_ws_client(hass)
+    await client.send_json({"id": 1, "type": f"{DOMAIN}/list_cmis"})
+    assert (await client.receive_json())["error"]["code"] == "unauthorized"
+    await client.send_json({"id": 2, "type": f"{DOMAIN}/get_nodes", "entry_id": entry.entry_id})
+    assert (await client.receive_json())["error"]["code"] == "unauthorized"
+
+
+async def test_list_cmis(hass: HomeAssistant, entry: MockConfigEntry, hass_ws_client: Any) -> None:
+    client = await hass_ws_client(hass)
+    await client.send_json({"id": 1, "type": f"{DOMAIN}/list_cmis"})
+    response = await client.receive_json()
+    assert response["result"] == [
+        {
+            "entry_id": entry.entry_id,
+            "title": "C.M.I. cmi.local",
+            "host": "cmi.local",
+            "state": "loaded",
+        }
+    ]

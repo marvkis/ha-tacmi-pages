@@ -1,8 +1,10 @@
 {
   "domain": "ta_cmi_pages",
   "name": "TA C.M.I. Pages",
+  "after_dependencies": ["frontend", "panel_custom"],
   "codeowners": ["@marvkis"],
   "config_flow": true,
+  "dependencies": ["http", "websocket_api"],
   "documentation": "https://github.com/marvkis/ha-tacmi-pages",
   "integration_type": "hub",
   "iot_class": "local_polling",

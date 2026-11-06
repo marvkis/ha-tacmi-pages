@@ -61,7 +61,7 @@
             "scan_interval": "Abfrageintervall (Sekunden)"
           },
           "data_description": {
-            "page_id": "Die Nummer in Klammern in der Seitenübersicht des TA-Designers (1-256).",
+            "page_id": "Die Nummer in Klammern in der Seitenübersicht des TA-Designers (1-1024).",
             "name": "Optional. Wird als Gerätename verwendet, Standard „Page <ID>“."
           }
         },
@@ -74,7 +74,7 @@
             "scan_interval": "Abfrageintervall (Sekunden)"
           },
           "data_description": {
-            "page_id": "Die Nummer in Klammern in der Seitenübersicht des TA-Designers (1-256)."
+            "page_id": "Die Nummer in Klammern in der Seitenübersicht des TA-Designers (1-1024)."
           }
         }
       },

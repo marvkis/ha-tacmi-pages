@@ -38,9 +38,11 @@ from homeassistant.helpers.selector import (
 
 from .api import CmiAuthError, CmiClient, CmiConnectionError
 from .const import (
+    CONF_MANAGED,
     CONF_PAGE_ID,
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
+    MAX_PAGE_ID,
     MAX_SCAN_INTERVAL,
     MIN_SCAN_INTERVAL,
     SUBENTRY_TYPE_PAGE,
@@ -53,7 +55,7 @@ _PASSWORD_SELECTOR = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSW
 
 # numeric input boxes: a Range validator alone is rendered as a slider by the frontend
 _PAGE_ID_SELECTOR = NumberSelector(
-    NumberSelectorConfig(min=1, max=256, step=1, mode=NumberSelectorMode.BOX)
+    NumberSelectorConfig(min=1, max=MAX_PAGE_ID, step=1, mode=NumberSelectorMode.BOX)
 )
 _SCAN_INTERVAL_SELECTOR = NumberSelector(
     NumberSelectorConfig(
@@ -85,6 +87,14 @@ PAGE_RECONFIGURE_SCHEMA = vol.Schema(
     {
         vol.Required(CONF_NAME): str,
         vol.Required(CONF_PAGE_ID): _PAGE_ID_SELECTOR,
+        vol.Required(CONF_SCAN_INTERVAL): _SCAN_INTERVAL_SELECTOR,
+    }
+)
+
+# the page ID of a generated page belongs to the file on the SD card
+MANAGED_PAGE_RECONFIGURE_SCHEMA = vol.Schema(
+    {
+        vol.Required(CONF_NAME): str,
         vol.Required(CONF_SCAN_INTERVAL): _SCAN_INTERVAL_SELECTOR,
     }
 )
@@ -271,8 +281,9 @@ class PageSubentryFlow(ConfigSubentryFlow):
         errors: dict[str, str] = {}
         entry = self._get_entry()
         subentry = self._get_reconfigure_subentry()
+        managed = bool(subentry.data.get(CONF_MANAGED))
         if user_input is not None:
-            page_id = int(user_input[CONF_PAGE_ID])
+            page_id = subentry.data[CONF_PAGE_ID] if managed else int(user_input[CONF_PAGE_ID])
             if any(
                 other.unique_id == str(page_id) and other.subentry_id != subentry.subentry_id
                 for other in entry.subentries.values()
@@ -300,7 +311,7 @@ class PageSubentryFlow(ConfigSubentryFlow):
         return self.async_show_form(
             step_id="reconfigure",
             data_schema=self.add_suggested_values_to_schema(
-                PAGE_RECONFIGURE_SCHEMA,
+                MANAGED_PAGE_RECONFIGURE_SCHEMA if managed else PAGE_RECONFIGURE_SCHEMA,
                 user_input
                 or {
                     CONF_NAME: subentry.title,

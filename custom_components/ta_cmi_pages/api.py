@@ -6,7 +6,7 @@ import asyncio
 
 import aiohttp
 
-from .const import REQUEST_TIMEOUT
+from .const import REQUEST_TIMEOUT, SCHEMATIC_DIRECTORY
 
 
 class CmiError(Exception):
@@ -45,21 +45,39 @@ class CmiClient:
         params: dict[str, str] | None = None,
         *,
         referer: bool = False,
+        cookie: str | None = None,
+        secret: bool = False,
     ) -> str:
+        return await self._request(path, params, referer=referer, cookie=cookie, secret=secret)
+
+    async def _request(
+        self,
+        path: str,
+        params: dict[str, str] | None = None,
+        *,
+        referer: bool = False,
+        cookie: str | None = None,
+        secret: bool = False,
+        form: aiohttp.FormData | None = None,
+    ) -> str:
+        """Send a request; ``secret`` keeps the URL out of errors as it holds a password."""
         headers = {
             "Accept-Language": "en",  # we want the on/off states in english
             "Authorization": self._authorization,
         }
         if referer:
             headers["Referer"] = f"{self._base}schema.html"  # required by change.cgi
+        if cookie:
+            headers["Cookie"] = cookie
+        url = f"{self._base}{path}"
         try:
             async with (
                 self._lock,
                 asyncio.timeout(REQUEST_TIMEOUT),
-                self._session.get(
-                    f"{self._base}{path}",
-                    params=params,
-                    headers=headers,
+                (
+                    self._session.post(url, data=form, headers=headers)
+                    if form is not None
+                    else self._session.get(url, params=params, headers=headers)
                 ) as response,
             ):
                 if response.status == 401:
@@ -71,6 +89,8 @@ class CmiClient:
                 # then defaults to UTF-8 instead of ISO
                 charset = response.charset or "utf-8"
         except (aiohttp.ClientError, TimeoutError) as err:
+            if secret:
+                raise CmiConnectionError("Error talking to the C.M.I.") from None
             raise CmiConnectionError(f"Error talking to the C.M.I.: {err}") from err
         try:
             return raw.decode(charset, errors="replace")
@@ -96,3 +116,42 @@ class CmiClient:
             {"changeadrx2": address, "changetox2": value},
             referer=True,
         )
+
+    async def async_get_nodes(self) -> str:
+        """Fetch the list of devices on the CAN bus."""
+        return await self._get("INCLUDE/datenv-nodes.cgi")
+
+    async def async_get_node_tile(self, node: int) -> str:
+        """Fetch the tile of a device, which links to its menu if it has an x2 menu."""
+        return await self._get("can_knoten.cgi", {"node": str(node)})
+
+    async def async_get_menu_page(self, code: str, *, cookie: str | None = None) -> str:
+        """Fetch a page of the device menu."""
+        return await self._get("INCLUDE/devpagex.cgi", {"pagex2": code}, cookie=cookie)
+
+    async def async_login(self, node: int, level: int, password: str) -> str:
+        """Log in to the menu of a device, return the raw answer of the C.M.I."""
+        return await self._get(
+            "INCLUDE/devpagexUser.cgi",
+            {"changeuserx2": f"{node:02x}{level:02x}57ff{password}"},
+            secret=True,
+        )
+
+    async def async_list_schematic_files(self) -> str:
+        """Fetch the listing of the directory that holds the API pages."""
+        return await self._get("status_ssd.cgi", {"dir": f"SD/{SCHEMATIC_DIRECTORY}/"})
+
+    async def async_upload_page(self, page_id: int, source: bytes) -> None:
+        """Upload the source of an API page; an existing page is overwritten without asking."""
+        form = aiohttp.FormData()
+        form.add_field(
+            "file", source, filename=f"{page_id}.CGI", content_type="application/octet-stream"
+        )
+        answer = await self._request("INCLUDE/get.cgi", form=form)
+        # '<percent>#<text>', negative on an error
+        if answer.lstrip().startswith("-"):
+            raise CmiConnectionError(f"Upload of page {page_id} failed: {answer.strip()}")
+
+    async def async_delete_page(self, page_id: int) -> None:
+        """Delete the source of an API page from the SD card."""
+        await self._get("INCLUDE/get.cgi", {"ddel": f"M0:\\{SCHEMATIC_DIRECTORY}\\{page_id}.CGI"})

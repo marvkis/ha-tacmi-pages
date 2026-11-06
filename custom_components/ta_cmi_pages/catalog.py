@@ -1,0 +1,382 @@
+"""Tree of the devices behind a C.M.I. with a persistent cache of what does not change.
+
+Reading the device menu is slow, so only what is opened gets read, and the structure stays in a
+store until the fingerprint of the device changes or the user asks for a refresh. Current values
+are never cached: the list pages that carry them are always read live.
+"""
+
+from __future__ import annotations
+
+import logging
+import time
+from dataclasses import dataclass
+from typing import Any
+
+from homeassistant.config_entries import ConfigEntry, ConfigEntryState
+from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_USERNAME
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.storage import Store
+
+from .addressing import (
+    MENU_MAIN,
+    MENU_VERSION,
+    OBJECT_CLASSES,
+    ObjectClass,
+    menu_code,
+    page_address,
+    page_code,
+)
+from .api import CmiClient, CmiError
+from .const import DOMAIN
+from .menu import (
+    ListRow,
+    has_device_menu,
+    is_login_page,
+    parse_detail_page,
+    parse_list_page,
+    parse_login_response,
+    parse_main_menu,
+    parse_nodes,
+    parse_version_page,
+)
+from .parser import parse_changer_page
+
+_LOGGER = logging.getLogger(__name__)
+
+_STORE_VERSION = 1
+_SAVE_DELAY = 10  # seconds
+# the C.M.I. keeps a session for 30 minutes
+_TOKEN_LIFETIME = 25 * 60  # seconds
+# a value is shown right after the list it comes from was read, no need to read it twice
+_LIVE_LIST_LIFETIME = 15  # seconds
+
+LEVEL_FACHMANN = "fachmann"
+LEVEL_EXPERTE = "experte"
+# user levels of the device menu, highest last
+LEVEL_CODES = {LEVEL_FACHMANN: 1, LEVEL_EXPERTE: 2}
+
+
+class CmiLoginRequired(CmiError):
+    """The page needs a user level for which no valid password is stored."""
+
+
+class CmiLoginRejected(CmiError):
+    """The device did not accept the password."""
+
+
+class CmiItemNotFound(CmiError):
+    """The requested device, class or object does not exist."""
+
+
+def get_client(hass: HomeAssistant, entry: ConfigEntry) -> CmiClient:
+    """Return the client of the entry.
+
+    The panel also has to work while the entry is not loaded, e.g. when a page is gone from the
+    SD card and the entry waits for it to come back.
+    """
+    if entry.state is ConfigEntryState.LOADED:
+        return entry.runtime_data.client
+    return CmiClient(
+        async_get_clientsession(hass),
+        entry.data[CONF_HOST],
+        entry.data[CONF_USERNAME],
+        entry.data[CONF_PASSWORD],
+    )
+
+
+class PanelStorage:
+    """Persistent data of the panel for one C.M.I.: device cache, drafts and passwords."""
+
+    def __init__(self, hass: HomeAssistant, entry_id: str) -> None:
+        self._store: Store[dict[str, Any]] = Store(
+            hass, _STORE_VERSION, f"{DOMAIN}.{entry_id}", private=True
+        )
+        self.nodes: dict[str, dict[str, Any]] = {}
+        self.drafts: dict[str, dict[str, Any]] = {}
+        self.credentials: dict[str, dict[str, str]] = {}
+
+    async def async_load(self) -> None:
+        """Load the stored data."""
+        data = await self._store.async_load() or {}
+        self.nodes = data.get("nodes", {})
+        self.drafts = data.get("drafts", {})
+        self.credentials = data.get("credentials", {})
+
+    def _data(self) -> dict[str, Any]:
+        return {"nodes": self.nodes, "drafts": self.drafts, "credentials": self.credentials}
+
+    def async_schedule_save(self) -> None:
+        """Save soon; for data that could be read again."""
+        self._store.async_delay_save(self._data, _SAVE_DELAY)
+
+    async def async_save(self) -> None:
+        """Save now; for what the user entered."""
+        await self._store.async_save(self._data())
+
+    async def async_remove(self) -> None:
+        """Remove the stored data."""
+        await self._store.async_remove()
+
+
+@dataclass(slots=True)
+class _LiveList:
+    rows: list[ListRow]
+    fetched: float
+
+
+class Catalog:
+    """Reads the devices of one C.M.I. for the panel."""
+
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry, storage: PanelStorage) -> None:
+        self._hass = hass
+        self._entry = entry
+        self._storage = storage
+        self._tokens: dict[int, tuple[str, float]] = {}
+        self._live: dict[tuple[int, str], _LiveList] = {}
+
+    @property
+    def _client(self) -> CmiClient:
+        return get_client(self._hass, self._entry)
+
+    def _node_cache(self, node: int) -> dict[str, Any]:
+        return self._storage.nodes.setdefault(str(node), {})
+
+    def _level(self, node: int) -> int:
+        """Return the highest user level with a stored password."""
+        stored = self._storage.credentials.get(str(node), {})
+        return max((code for key, code in LEVEL_CODES.items() if key in stored), default=0)
+
+    async def _async_cookie(self, node: int, *, renew: bool = False) -> str | None:
+        """Return the session cookie of a device, or None without a valid password."""
+        level = self._level(node)
+        if level == 0:
+            return None
+        cached = self._tokens.get(node)
+        now = time.monotonic()
+        if cached is not None and not renew and now - cached[1] < _TOKEN_LIFETIME:
+            token = cached[0]
+        else:
+            stored = self._storage.credentials[str(node)]
+            level_key = next(key for key, code in LEVEL_CODES.items() if code == level)
+            token = parse_login_response(
+                await self._client.async_login(node, level, stored[level_key])
+            )
+            if token is None:
+                _LOGGER.warning("The stored password of node %s was not accepted", node)
+                self._tokens.pop(node, None)
+                return None
+            self._tokens[node] = (token, now)
+        return f"canremote{node}={token}"
+
+    async def _async_menu_page(self, node: int, code: str) -> str:
+        """Read a menu page, logging in if the device asks for it."""
+        html = await self._client.async_get_menu_page(code, cookie=await self._async_cookie(node))
+        if not is_login_page(html):
+            return html
+        cookie = await self._async_cookie(node, renew=True)
+        if cookie is not None:
+            html = await self._client.async_get_menu_page(code, cookie=cookie)
+            if not is_login_page(html):
+                return html
+        raise CmiLoginRequired(f"Page {code} needs a user level")
+
+    async def async_get_nodes(self) -> list[dict[str, Any]]:
+        """Return the devices and drop the cache of those whose fingerprint changed."""
+        result: list[dict[str, Any]] = []
+        for info in parse_nodes(await self._client.async_get_nodes()):
+            cache = self._node_cache(info.node)
+            changed = False
+            supported = has_device_menu(await self._client.async_get_node_tile(info.node))
+            if supported:
+                version = parse_version_page(
+                    await self._async_menu_page(info.node, menu_code(info.node, MENU_VERSION))
+                )
+                if version is not None:
+                    changed = cache.get("fingerprint") not in (None, version.fingerprint)
+                    if changed:
+                        _LOGGER.debug("Configuration of node %s changed", info.node)
+                        cache.clear()
+                        self._live = {k: v for k, v in self._live.items() if k[0] != info.node}
+                    cache.update(
+                        fingerprint=version.fingerprint,
+                        version=version.version,
+                        serial=version.serial,
+                    )
+            stored = self._storage.credentials.get(str(info.node), {})
+            result.append(
+                {
+                    "node": info.node,
+                    "type": info.type_name,
+                    "supported": supported,
+                    "version": cache.get("version"),
+                    "serial": cache.get("serial"),
+                    "changed": changed,
+                    "credentials": {key: key in stored for key in LEVEL_CODES},
+                }
+            )
+        self._storage.async_schedule_save()
+        return result
+
+    async def async_get_groups(self, node: int) -> list[dict[str, Any]]:
+        """Return the top level of a device, from the cache if possible."""
+        cache = self._node_cache(node)
+        if "menu" not in cache:
+            html = await self._async_menu_page(node, menu_code(node, MENU_MAIN))
+            cache["menu"] = {
+                str(entry.menu): entry.label
+                for entry in parse_main_menu(html)
+                if entry.menu is not None
+            }
+            self._storage.async_schedule_save()
+        return [
+            {"key": cls.key, "label": cache["menu"][str(cls.menu)], "implemented": cls.implemented}
+            for cls in OBJECT_CLASSES.values()
+            if str(cls.menu) in cache["menu"]
+        ]
+
+    async def _async_read_list(self, node: int, cls: ObjectClass) -> list[ListRow]:
+        rows = parse_list_page(await self._async_menu_page(node, menu_code(node, cls.menu)))
+        self._live[(node, cls.key)] = _LiveList(rows, time.monotonic())
+        # a renamed object may have been reconfigured on the controller as well
+        cache = self._node_cache(node)
+        names = cache.setdefault("names", {}).setdefault(cls.key, {})
+        summaries = cache.setdefault("summaries", {})
+        for row in rows:
+            if row.number is None:
+                continue
+            if names.get(str(row.number), row.name) != row.name:
+                summaries.pop(f"{cls.key}:{row.number}", None)
+            names[str(row.number)] = row.name
+        self._storage.async_schedule_save()
+        return rows
+
+    async def async_get_objects(self, node: int, class_key: str) -> list[dict[str, Any]]:
+        """Return the used objects of a class with their current values."""
+        rows = await self._async_read_list(node, _object_class(class_key))
+        return [
+            {"instance": row.number, "name": row.name, "values": row.values, "pair": row.is_pair}
+            for row in rows
+            if row.number is not None and row.used
+        ]
+
+    async def _async_changer_current(self, node: int, instance: int, index: int) -> str | None:
+        html = await self._client.async_get_changer_page(page_address(node, instance, index))
+        changer = parse_changer_page(html, f"{node}/{instance}/{index:04X}")
+        return changer.current if changer is not None else None
+
+    async def _async_summary(
+        self, node: int, cls: ObjectClass, instance: int, *, refresh: bool
+    ) -> dict[str, Any]:
+        summaries = self._node_cache(node).setdefault("summaries", {})
+        key = f"{cls.key}:{instance}"
+        level = self._level(node)
+        cached = summaries.get(key)
+        if cached is not None and cached["level"] == level and not refresh:
+            return cached
+
+        # the change forms need no login, unlike the settings pages
+        fields = {
+            field.key: await self._async_changer_current(node, instance, field.read_index)
+            for field in cls.summary
+        }
+        settings: list[dict[str, str | None]] = []
+        if level > 0 and cls.settings_page_type is not None:
+            try:
+                html = await self._async_menu_page(
+                    node, page_code(node, instance - 1, cls.settings_page_type)
+                )
+            except CmiLoginRequired:
+                _LOGGER.debug("No access to the settings of %s %s", cls.key, instance)
+            else:
+                settings = [
+                    {"section": row.section, "label": row.label, "value": row.value}
+                    for row in parse_detail_page(html)
+                ]
+        changeable: dict[str, bool] = {}
+        for point in cls.points:
+            if point.write_index is not None:
+                html = await self._client.async_get_changer_page(
+                    page_address(node, instance, point.write_index)
+                )
+                changeable[point.key] = parse_changer_page(html, point.key) is not None
+        summary = {"level": level, "fields": fields, "settings": settings, "changeable": changeable}
+        summaries[key] = summary
+        self._storage.async_schedule_save()
+        return summary
+
+    async def async_get_details(
+        self, node: int, class_key: str, instance: int, *, refresh: bool = False
+    ) -> dict[str, Any]:
+        """Return summary, data points and current values of an object."""
+        cls = _object_class(class_key)
+        live = self._live.get((node, class_key))
+        if live is None or time.monotonic() - live.fetched > _LIVE_LIST_LIFETIME:
+            rows = await self._async_read_list(node, cls)
+        else:
+            rows = live.rows
+        row = next((r for r in rows if r.number == instance), None)
+        if row is None:
+            raise CmiItemNotFound(f"{class_key} {instance} of node {node}")
+
+        summary = await self._async_summary(node, cls, instance, refresh=refresh)
+
+        counters: list[str] = []
+        if cls.counters_page_type is not None:
+            try:
+                html = await self._async_menu_page(
+                    node, page_code(node, instance - 1, cls.counters_page_type)
+                )
+            except CmiLoginRequired:
+                _LOGGER.debug("No access to the counters of %s %s", class_key, instance)
+            else:
+                counters = [detail.value for detail in parse_detail_page(html)]
+
+        points = []
+        for point in cls.points:
+            value = None
+            if point.list_value is not None and point.list_value < len(row.values):
+                value = row.values[point.list_value]
+            elif point.counter_row is not None and point.counter_row < len(counters):
+                value = counters[point.counter_row]
+            points.append(
+                {
+                    "point": point.key,
+                    "value": value,
+                    "changeable": summary["changeable"].get(point.key, False),
+                }
+            )
+        return {
+            "instance": instance,
+            "name": row.name,
+            "pair": row.is_pair,
+            "fields": summary["fields"],
+            "settings": summary["settings"],
+            "points": points,
+        }
+
+    async def async_refresh(self, node: int) -> None:
+        """Forget all that is cached about a device."""
+        self._storage.nodes.pop(str(node), None)
+        self._live = {key: value for key, value in self._live.items() if key[0] != node}
+        await self._storage.async_save()
+
+    async def async_set_credentials(self, node: int, level: str, password: str | None) -> None:
+        """Store the password of a user level after checking it, or remove it."""
+        stored = self._storage.credentials.setdefault(str(node), {})
+        if password is None:
+            stored.pop(level, None)
+        else:
+            answer = await self._client.async_login(node, LEVEL_CODES[level], password)
+            if parse_login_response(answer) is None:
+                raise CmiLoginRejected(f"Password rejected for node {node}")
+            stored[level] = password
+        self._tokens.pop(node, None)
+        await self._storage.async_save()
+
+
+def _object_class(key: str) -> ObjectClass:
+    cls = OBJECT_CLASSES.get(key)
+    if cls is None:
+        raise CmiItemNotFound(key)
+    return cls

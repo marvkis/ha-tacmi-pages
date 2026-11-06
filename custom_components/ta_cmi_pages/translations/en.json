@@ -61,7 +61,7 @@
             "scan_interval": "Poll interval (seconds)"
           },
           "data_description": {
-            "page_id": "The number shown in parentheses in the page overview of the TA-Designer (1-256).",
+            "page_id": "The number shown in parentheses in the page overview of the TA-Designer (1-1024).",
             "name": "Optional. Used as the device name, defaults to \"Page <ID>\"."
           }
         },
@@ -74,7 +74,7 @@
             "scan_interval": "Poll interval (seconds)"
           },
           "data_description": {
-            "page_id": "The number shown in parentheses in the page overview of the TA-Designer (1-256)."
+            "page_id": "The number shown in parentheses in the page overview of the TA-Designer (1-1024)."
           }
         }
       },

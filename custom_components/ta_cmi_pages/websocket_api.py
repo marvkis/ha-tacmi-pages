@@ -1,0 +1,224 @@
+"""WebSocket commands of the panel; all of them are limited to administrators."""
+
+from __future__ import annotations
+
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+from typing import Any
+
+import voluptuous as vol
+from homeassistant.components import websocket_api
+from homeassistant.components.websocket_api import ActiveConnection
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import CONF_HOST
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.util.hass_dict import HassKey
+
+from .api import CmiAuthError, CmiConnectionError
+from .catalog import (
+    LEVEL_CODES,
+    Catalog,
+    CmiItemNotFound,
+    CmiLoginRejected,
+    CmiLoginRequired,
+    PanelStorage,
+)
+from .const import DOMAIN, MAX_SCAN_INTERVAL, MIN_SCAN_INTERVAL
+from .publisher import PagePublisher, PublishError
+
+
+@dataclass(slots=True)
+class PanelData:
+    """What the panel keeps per C.M.I.; it outlives reloads of the config entry."""
+
+    storage: PanelStorage
+    catalog: Catalog
+    publisher: PagePublisher
+
+
+_PANEL_DATA: HassKey[dict[str, PanelData]] = HassKey(f"{DOMAIN}_panel_data")
+
+type _Handler = Callable[[HomeAssistant, PanelData, dict[str, Any]], Awaitable[Any]]
+
+
+async def _async_panel_data(hass: HomeAssistant, entry: ConfigEntry) -> PanelData:
+    """Return the panel data of an entry, loading its store on first use."""
+    all_data = hass.data.setdefault(_PANEL_DATA, {})
+    data = all_data.get(entry.entry_id)
+    if data is None:
+        storage = PanelStorage(hass, entry.entry_id)
+        await storage.async_load()
+        data = all_data.setdefault(
+            entry.entry_id,
+            PanelData(storage, Catalog(hass, entry, storage), PagePublisher(hass, entry, storage)),
+        )
+    return data
+
+
+async def async_remove_panel_data(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Remove the stored panel data of a removed entry."""
+    data = hass.data.get(_PANEL_DATA, {}).pop(entry.entry_id, None)
+    storage = data.storage if data is not None else PanelStorage(hass, entry.entry_id)
+    await storage.async_remove()
+
+
+def _entry_command(name: str, schema: dict[Any, Any]) -> Callable[[_Handler], Any]:
+    """Build a command that acts on one C.M.I. and maps its errors to error codes."""
+
+    def decorator(handler: _Handler) -> Any:
+        @websocket_api.require_admin
+        @websocket_api.websocket_command(
+            {vol.Required("type"): f"{DOMAIN}/{name}", vol.Required("entry_id"): str, **schema}
+        )
+        @websocket_api.async_response
+        async def command(
+            hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+        ) -> None:
+            entry = hass.config_entries.async_get_entry(msg["entry_id"])
+            if entry is None or entry.domain != DOMAIN:
+                connection.send_error(msg["id"], "not_found", "Unknown C.M.I.")
+                return
+            try:
+                result = await handler(hass, await _async_panel_data(hass, entry), msg)
+            except PublishError as err:
+                connection.send_error(msg["id"], err.code, str(err))
+            except CmiItemNotFound as err:
+                connection.send_error(msg["id"], "not_found", str(err))
+            except CmiLoginRejected as err:
+                connection.send_error(msg["id"], "invalid_password", str(err))
+            except CmiLoginRequired as err:
+                connection.send_error(msg["id"], "login_required", str(err))
+            except CmiAuthError as err:
+                connection.send_error(msg["id"], "auth_failed", str(err))
+            except CmiConnectionError as err:
+                connection.send_error(msg["id"], "cannot_connect", str(err))
+            else:
+                connection.send_result(msg["id"], result)
+
+        return command
+
+    return decorator
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/list_cmis"})
+@callback
+def _ws_list_cmis(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    connection.send_result(
+        msg["id"],
+        [
+            {
+                "entry_id": entry.entry_id,
+                "title": entry.title,
+                "host": entry.data[CONF_HOST],
+                "state": entry.state.value,
+            }
+            for entry in hass.config_entries.async_entries(DOMAIN)
+        ],
+    )
+
+
+@_entry_command("get_nodes", {})
+async def _ws_get_nodes(hass: HomeAssistant, data: PanelData, msg: dict[str, Any]) -> Any:
+    return await data.catalog.async_get_nodes()
+
+
+@_entry_command("get_groups", {vol.Required("node"): int})
+async def _ws_get_groups(hass: HomeAssistant, data: PanelData, msg: dict[str, Any]) -> Any:
+    return await data.catalog.async_get_groups(msg["node"])
+
+
+@_entry_command("get_objects", {vol.Required("node"): int, vol.Required("group"): str})
+async def _ws_get_objects(hass: HomeAssistant, data: PanelData, msg: dict[str, Any]) -> Any:
+    return await data.catalog.async_get_objects(msg["node"], msg["group"])
+
+
+@_entry_command(
+    "get_details",
+    {
+        vol.Required("node"): int,
+        vol.Required("group"): str,
+        vol.Required("instance"): int,
+        vol.Optional("refresh", default=False): bool,
+    },
+)
+async def _ws_get_details(hass: HomeAssistant, data: PanelData, msg: dict[str, Any]) -> Any:
+    return await data.catalog.async_get_details(
+        msg["node"], msg["group"], msg["instance"], refresh=msg["refresh"]
+    )
+
+
+@_entry_command("refresh", {vol.Required("node"): int})
+async def _ws_refresh(hass: HomeAssistant, data: PanelData, msg: dict[str, Any]) -> Any:
+    await data.catalog.async_refresh(msg["node"])
+
+
+@_entry_command(
+    "set_credentials",
+    {
+        vol.Required("node"): int,
+        vol.Required("level"): vol.In(list(LEVEL_CODES)),
+        vol.Required("password"): vol.Any(str, None),
+    },
+)
+async def _ws_set_credentials(hass: HomeAssistant, data: PanelData, msg: dict[str, Any]) -> Any:
+    await data.catalog.async_set_credentials(msg["node"], msg["level"], msg["password"])
+
+
+@_entry_command("list_pages", {})
+async def _ws_list_pages(hass: HomeAssistant, data: PanelData, msg: dict[str, Any]) -> Any:
+    return data.publisher.list_pages()
+
+
+@_entry_command(
+    "save_draft",
+    {
+        vol.Optional("page"): vol.Any(str, None),
+        vol.Required("title"): str,
+        vol.Required("scan_interval"): vol.All(
+            int, vol.Range(min=MIN_SCAN_INTERVAL, max=MAX_SCAN_INTERVAL)
+        ),
+        vol.Required("objects"): [dict],
+    },
+)
+async def _ws_save_draft(hass: HomeAssistant, data: PanelData, msg: dict[str, Any]) -> Any:
+    return {
+        "page": await data.publisher.async_save_draft(
+            msg.get("page"), msg["title"], msg["scan_interval"], msg["objects"]
+        )
+    }
+
+
+@_entry_command("discard_draft", {vol.Required("page"): str})
+async def _ws_discard_draft(hass: HomeAssistant, data: PanelData, msg: dict[str, Any]) -> Any:
+    await data.publisher.async_discard_draft(msg["page"])
+
+
+@_entry_command("publish_page", {vol.Required("page"): str})
+async def _ws_publish_page(hass: HomeAssistant, data: PanelData, msg: dict[str, Any]) -> Any:
+    return await data.publisher.async_publish(msg["page"])
+
+
+@_entry_command("delete_page", {vol.Required("page"): str})
+async def _ws_delete_page(hass: HomeAssistant, data: PanelData, msg: dict[str, Any]) -> Any:
+    await data.publisher.async_delete(msg["page"])
+
+
+@callback
+def async_register_commands(hass: HomeAssistant) -> None:
+    """Register the commands of the panel."""
+    for command in (
+        _ws_list_cmis,
+        _ws_get_nodes,
+        _ws_get_groups,
+        _ws_get_objects,
+        _ws_get_details,
+        _ws_refresh,
+        _ws_set_credentials,
+        _ws_list_pages,
+        _ws_save_draft,
+        _ws_discard_draft,
+        _ws_publish_page,
+        _ws_delete_page,
+    ):
+        websocket_api.async_register_command(hass, command)

@@ -3,21 +3,37 @@
 Home Assistant implementation of the 'API Page' feature (TA terminology: online
 schematic / page). One config entry is a C.M.I. connection (host, credentials);
 every API page is a config subentry with its own poll interval and its own device.
+A panel shows the devices behind the C.M.I. and generates API pages from a selection.
 """
 
 from __future__ import annotations
 
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_USERNAME
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.typing import ConfigType
 
 from .api import CmiClient
-from .const import PLATFORMS, SUBENTRY_TYPE_PAGE
+from .const import DOMAIN, PLATFORMS, SUBENTRY_TYPE_PAGE
 from .coordinator import CmiConfigEntry, CmiCoordinator, CmiRuntime
+from .panel import async_register_panel, async_unregister_panel
+from .websocket_api import async_register_commands, async_remove_panel_data
+
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Register the commands of the panel."""
+    async_register_commands(hass)
+    return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: CmiConfigEntry) -> bool:
     """Set up a C.M.I. connection with one coordinator per API page."""
+    # Before the first request: the panel is also the way to repair a page that keeps the
+    # entry from loading.
+    await async_register_panel(hass)
     # Reload when pages are added/removed/changed or the credentials are updated. Registered
     # before the pages are read, so a change during the setup cannot get lost.
     entry.async_on_unload(entry.add_update_listener(_async_reload_on_update))
@@ -48,3 +64,14 @@ async def _async_reload_on_update(hass: HomeAssistant, entry: CmiConfigEntry) ->
 async def async_unload_entry(hass: HomeAssistant, entry: CmiConfigEntry) -> bool:
     """Unload a config entry."""
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: CmiConfigEntry) -> None:
+    """Remove what the panel stored for this C.M.I., and the panel with the last one."""
+    await async_remove_panel_data(hass, entry)
+    if not [
+        other
+        for other in hass.config_entries.async_entries(DOMAIN)
+        if other.entry_id != entry.entry_id
+    ]:
+        async_unregister_panel(hass)
