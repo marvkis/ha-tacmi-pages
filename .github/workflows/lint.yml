@@ -68,4 +68,4 @@ jobs:
         working-directory: frontend
 
       - name: The checked-in bundle must match the sources
-        run: git diff --exit-code custom_components/ta_cmi_pages/frontend/
+        run: git diff --exit-code custom_components/ta_cmi_pages/panel/frontend/

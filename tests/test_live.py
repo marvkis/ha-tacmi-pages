@@ -11,8 +11,8 @@ import pytest
 import pytest_socket
 from aiohttp import ClientSession
 
-from custom_components.ta_cmi_pages.api import CmiClient
-from custom_components.ta_cmi_pages.parser import FieldType, parse_changer_page, parse_page
+from custom_components.ta_cmi_pages.cmi.api import CmiClient
+from custom_components.ta_cmi_pages.cmi.parser import FieldType, parse_changer_page, parse_page
 from tests import live_config
 
 pytestmark = [

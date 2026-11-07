@@ -19,7 +19,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.storage import Store
 
-from .addressing import (
+from ..cmi.addressing import (
     FUNCTION_GENERAL_PAGE,
     FUNCTION_SECTION_PAGES,
     FUNCTION_SUB_PREFIX,
@@ -40,9 +40,8 @@ from .addressing import (
     page_code,
     system_point,
 )
-from .api import CmiClient, CmiError
-from .const import DOMAIN
-from .menu import (
+from ..cmi.api import CmiClient, CmiError
+from ..cmi.menu import (
     ListRow,
     Schedule,
     has_device_menu,
@@ -58,7 +57,8 @@ from .menu import (
     parse_schedule_page,
     parse_version_page,
 )
-from .parser import parse_changer_page
+from ..cmi.parser import parse_changer_page
+from ..const import DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
 

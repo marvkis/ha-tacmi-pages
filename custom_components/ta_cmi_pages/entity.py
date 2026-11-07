@@ -11,10 +11,10 @@ from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .addressing import ON_ERROR_STATUS, ON_ERROR_UNAVAILABLE
+from .cmi.addressing import ON_ERROR_STATUS, ON_ERROR_UNAVAILABLE
+from .cmi.parser import CmiEntry
 from .const import DOMAIN
 from .coordinator import CmiConfigEntry, CmiCoordinator
-from .parser import CmiEntry
 
 
 def page_device_info(coordinator: CmiCoordinator) -> DeviceInfo:

@@ -6,11 +6,11 @@ from homeassistant.components.number import NumberDeviceClass, NumberEntity, Num
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .commands import duration_step, format_duration, format_number
+from .cmi.commands import duration_step, format_duration, format_number
+from .cmi.parser import ValueKind
+from .cmi.units import get_unit_info
 from .coordinator import CmiConfigEntry
 from .entity import CmiEntity, async_setup_dynamic_entities
-from .parser import ValueKind
-from .units import get_unit_info
 
 # limits used when the form of the C.M.I. doesn't state any
 _FALLBACK_MIN = -1_000_000.0

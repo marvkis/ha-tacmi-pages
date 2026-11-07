@@ -14,16 +14,16 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.event import async_track_time_interval
 
-from .addressing import (
+from .cmi.addressing import (
     OBJECT_CLASSES,
     ON_ERROR_STATUS,
     ON_ERROR_UNAVAILABLE,
     PageObject,
     menu_code,
 )
-from .api import CmiClient, CmiError
+from .cmi.api import CmiClient, CmiError
+from .cmi.menu import is_login_page, parse_list_page
 from .const import ERROR_MONITOR_SECONDS
-from .menu import is_login_page, parse_list_page
 
 _LOGGER = logging.getLogger(__name__)
 

@@ -14,12 +14,12 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.typing import ConfigType
 
-from .api import CmiClient
+from .cmi.api import CmiClient
 from .const import DOMAIN, PLATFORMS, SUBENTRY_TYPE_PAGE
 from .coordinator import CmiConfigEntry, CmiCoordinator, CmiRuntime, page_objects
 from .error_monitor import ErrorMonitor
-from .panel import async_register_panel, async_unregister_panel
-from .websocket_api import async_register_commands, async_remove_panel_data
+from .panel.registration import async_register_panel, async_unregister_panel
+from .panel.websocket_api import async_register_commands, async_remove_panel_data
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 

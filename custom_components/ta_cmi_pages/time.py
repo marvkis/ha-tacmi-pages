@@ -9,7 +9,7 @@ from homeassistant.components.time import TimeEntity
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .commands import format_clock, format_time_of_day, minutes_to_time
+from .cmi.commands import format_clock, format_time_of_day, minutes_to_time
 from .coordinator import CmiConfigEntry
 from .entity import CmiEntity, async_setup_dynamic_entities
 

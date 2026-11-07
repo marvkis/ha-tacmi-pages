@@ -17,8 +17,16 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
-from .addressing import SUBSTITUTE_SUFFIX, PageObject
-from .api import CmiAuthError, CmiClient, CmiConnectionError
+from .cmi.addressing import SUBSTITUTE_SUFFIX, PageObject
+from .cmi.api import CmiAuthError, CmiClient, CmiConnectionError
+from .cmi.parser import (
+    ChangerX2,
+    CmiEntry,
+    FieldType,
+    ParsedEntry,
+    parse_changer_page,
+    parse_page,
+)
 from .const import (
     ACTION_PULSE_SECONDS,
     CHANGER_RETRY_INTERVAL,
@@ -28,14 +36,6 @@ from .const import (
     DOMAIN,
 )
 from .error_monitor import ErrorMonitor
-from .parser import (
-    ChangerX2,
-    CmiEntry,
-    FieldType,
-    ParsedEntry,
-    parse_changer_page,
-    parse_page,
-)
 
 _LOGGER = logging.getLogger(__name__)
 

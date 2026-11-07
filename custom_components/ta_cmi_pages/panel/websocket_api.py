@@ -14,7 +14,14 @@ from homeassistant.const import CONF_HOST
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.util.hass_dict import HassKey
 
-from .api import CmiAuthError, CmiConnectionError
+from ..cmi.api import CmiAuthError, CmiConnectionError
+from ..const import (
+    CONF_USE_HELPER_PAGE,
+    DEFAULT_USE_HELPER_PAGE,
+    DOMAIN,
+    MAX_SCAN_INTERVAL,
+    MIN_SCAN_INTERVAL,
+)
 from .catalog import (
     LEVEL_CODES,
     Catalog,
@@ -22,13 +29,6 @@ from .catalog import (
     CmiLoginRejected,
     CmiLoginRequired,
     PanelStorage,
-)
-from .const import (
-    CONF_USE_HELPER_PAGE,
-    DEFAULT_USE_HELPER_PAGE,
-    DOMAIN,
-    MAX_SCAN_INTERVAL,
-    MIN_SCAN_INTERVAL,
 )
 from .publisher import PagePublisher, PublishError
 

@@ -37,7 +37,8 @@ from homeassistant.helpers.selector import (
     TextSelectorType,
 )
 
-from .api import CmiAuthError, CmiClient, CmiConnectionError
+from .cmi.api import CmiAuthError, CmiClient, CmiConnectionError
+from .cmi.parser import parse_page
 from .const import (
     CONF_MANAGED,
     CONF_PAGE_ID,
@@ -50,7 +51,6 @@ from .const import (
     MIN_SCAN_INTERVAL,
     SUBENTRY_TYPE_PAGE,
 )
-from .parser import parse_page
 
 _LOGGER = logging.getLogger(__name__)
 

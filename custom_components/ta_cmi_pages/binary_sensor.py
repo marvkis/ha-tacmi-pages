@@ -7,7 +7,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .addressing import ON_ERROR_STATUS, PageObject
+from .cmi.addressing import ON_ERROR_STATUS, PageObject
 from .coordinator import CmiConfigEntry, CmiCoordinator
 from .entity import CmiEntity, async_setup_dynamic_entities, page_device_info
 

@@ -12,8 +12,8 @@ from collections import Counter
 
 import pytest
 
-# the integration package __init__ imports Home Assistant, the pure modules do not
-_PKG_DIR = pathlib.Path(__file__).resolve().parent.parent / "custom_components" / "ta_cmi_pages"
+# the integration package __init__ imports Home Assistant, the library cmi/ does not
+_PKG_DIR = pathlib.Path(__file__).resolve().parents[1] / "custom_components/ta_cmi_pages/cmi"
 _pkg = types.ModuleType("cmi_pure")
 _pkg.__path__ = [str(_PKG_DIR)]
 sys.modules.setdefault("cmi_pure", _pkg)

@@ -6,11 +6,11 @@ from homeassistant.components.sensor import SensorEntity
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .commands import format_clock
+from .cmi.commands import format_clock
+from .cmi.parser import ValueKind
+from .cmi.units import MEASUREMENT, get_unit_info
 from .coordinator import CmiConfigEntry
 from .entity import CmiEntity, async_setup_dynamic_entities
-from .parser import ValueKind
-from .units import MEASUREMENT, get_unit_info
 
 # read-only platform, the coordinator does the polling
 PARALLEL_UPDATES = 0

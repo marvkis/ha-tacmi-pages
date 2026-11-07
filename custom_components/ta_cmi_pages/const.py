@@ -22,14 +22,10 @@ CONF_OBJECTS = "objects"
 # the TA-Designer. The C.M.I. accepted every ID up to 99999999, so this is not a device limit.
 MAX_PAGE_ID = 1024
 
-# directory of the API pages on the SD card of the C.M.I.
-SCHEMATIC_DIRECTORY = "schematic_files"
-
 DEFAULT_SCAN_INTERVAL = 10  # seconds
 MIN_SCAN_INTERVAL = 1
 MAX_SCAN_INTERVAL = 300
 
-REQUEST_TIMEOUT = 10  # seconds
 # how long to wait before asking the C.M.I. again for the form of an object
 # whose changerx2 page could not be loaded / parsed
 CHANGER_RETRY_INTERVAL = 600  # seconds

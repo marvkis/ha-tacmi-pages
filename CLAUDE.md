@@ -32,39 +32,47 @@ See `README.md` for user-facing behaviour and the mapping table.
 
 ```
 custom_components/ta_cmi_pages/
-  __init__.py       setup/unload of the config entry
-  api.py            HTTP client for the C.M.I. (CmiClient, CmiAuthError, CmiConnectionError)
-  coordinator.py    DataUpdateCoordinator: polling, changer cache, optimistic updates
-  parser.py         pure HTML parsing (API page + changerx2 form) - NO Home Assistant imports
-  commands.py       pure helpers to build values to send - NO Home Assistant imports
-  units.py          pure unit normalisation - NO Home Assistant imports
-  addressing.py     pure: addresses, page codes, OBJECT_CLASSES catalog - NO Home Assistant imports
-  menu.py           pure: device menu and SD listing parsers - NO Home Assistant imports
-  page_builder.py   pure: CGI source of a generated page - NO Home Assistant imports
-  catalog.py        device tree and cache of the panel, panel store (cache, drafts, passwords)
-  publisher.py      drafts, page ID allocation, publish and delete of generated pages, helper page
-  websocket_api.py  commands of the panel, admin only
-  panel.py          registration of the sidebar panel
-  error_monitor.py  reads the error marks of bus inputs from the list pages, only if a page needs them
-  frontend/         checked-in bundle of the panel, built from ../../frontend
+  __init__.py       setup/unload of the config entry; the only top-level module that uses panel/
   config_flow.py    config + options flow, reauth
+  const.py          constants of the integration
+  coordinator.py    DataUpdateCoordinator: polling, changer cache, optimistic updates
+  error_monitor.py  reads the error marks of bus inputs from the list pages, only if a page needs them
   entity.py         shared base entity
   <platform>.py     binary_sensor, button, number, select, sensor, switch, time
-  const.py          constants
+  cmi/              library for the C.M.I., used by the integration and the panel - NO Home Assistant imports
+    api.py          HTTP client (CmiClient, CmiAuthError, CmiConnectionError)
+    const.py        constants of the C.M.I. (SD directory, request timeout)
+    parser.py       HTML parsing (API page + changerx2 form)
+    commands.py     helpers to build values to send
+    units.py        unit normalisation
+    addressing.py   addresses, page codes, OBJECT_CLASSES catalog
+    menu.py         device menu and SD listing parsers
+    page_builder.py CGI source of a generated page
+  panel/            sidebar panel: reads the devices, generates API pages
+    registration.py registration of the sidebar panel
+    websocket_api.py commands of the panel, admin only
+    catalog.py      device tree and cache of the panel, panel store (cache, drafts, passwords)
+    publisher.py    drafts, page ID allocation, publish and delete of generated pages, helper page
+    frontend/       checked-in bundle of the panel, built from ../../../frontend
 frontend/               sources of the panel (Lit, TypeScript); not shipped
   src/page-store.ts     every change to a page goes through this queue
   src/localize.ts       texts of the panel (en is the source of truth, de must have the same keys)
 tests/
-  test_parser.py        standalone tests of the pure modules (no HA needed)
-  test_menu.py          standalone tests of the pure panel modules (no HA needed)
+  test_parser.py        standalone tests of the parser, commands and units of cmi/ (no HA needed)
+  test_menu.py          standalone tests of the menu and page parts of cmi/ (no HA needed)
+  test_structure.py     dependency rules between the integration, cmi/ and panel/
   test_integration.py   integration tests (pytest-homeassistant-custom-component)
   test_panel_backend.py panel backend against a stateful fake C.M.I.
 ```
 
 ## Architecture rules
 
-- Keep `parser.py`, `commands.py`, `units.py`, `addressing.py`, `menu.py` and `page_builder.py` free of Home
-  Assistant imports so they stay testable standalone (`tests/test_parser.py`, `tests/test_menu.py` rely on this).
+- Three parts, with dependency rules enforced by `tests/test_structure.py`:
+  1. `cmi/` imports neither Home Assistant nor anything outside `cmi/`, so it stays testable standalone
+     (`tests/test_parser.py`, `tests/test_menu.py` load it without HA).
+  2. The integration (top level) imports `panel/` only in `__init__.py` (registration, commands, cleanup).
+  3. `panel/` uses `cmi/`, `const.py` and `coordinator.py` (the client of the entry), nothing else.
+  A constant of the C.M.I. itself goes into `cmi/const.py`, one of Home Assistant's side into `const.py`.
 - All network I/O is async and goes through `CmiClient` using Home Assistant's shared aiohttp session.
   Never block the event loop (no `requests`, no `time.sleep`, no sync file I/O).
 - Entities never talk to the client directly; they read from `CmiCoordinator.data` and write through
@@ -79,17 +87,17 @@ tests/
   `<subentry_id>_<object name>`.
 - Entry changes (subentry add/remove/reconfigure, credentials) reload the entry through an update
   listener; therefore flows use `async_update_and_abort`, never `async_update_reload_and_abort`.
-- Panel: a new menu entry of a device is added in `addressing.OBJECT_CLASSES`; a class without data points is shown but
+- Panel: a new menu entry of a device is added in `cmi.addressing.OBJECT_CLASSES`; a class without data points is shown but
   cannot be opened, a class with `is_folder` lists the classes that name it as `parent`. The values of a function
-  depend on its type, so they come from its menu pages (`menu.parse_function_page`) and are named by their address
-  (`addressing.function_data_point`). Menu texts come in the language of the device, so parsers must not depend on them. Values are
+  depend on its type, so they come from its menu pages (`cmi.menu.parse_function_page`) and are named by their address
+  (`cmi.addressing.function_data_point`). Menu texts come in the language of the device, so parsers must not depend on them. Values are
   never cached, the structure is. A generated page is a subentry with `managed: true` and `objects`; its drafts stay in
   the panel store, because a subentry change reloads the entry. The addresses are always derived on the server.
-- Browsing writes to the SD card only through the helper page (`publisher.async_read_values`), which takes a free ID, is deleted
+- Browsing writes to the SD card only through the helper page (`panel.publisher.async_read_values`), which takes a free ID, is deleted
   right after and can be turned off by the option `use_helper_page`. Keep it the only such case.
-- **Publishing must never overwrite a page without `page_builder.MANAGED_MARKER`**: the C.M.I. overwrites without asking.
+- **Publishing must never overwrite a page without `cmi.page_builder.MANAGED_MARKER`**: the C.M.I. overwrites without asking.
 - C.M.I. limits found on real hardware: a line of a page must stay below 120 bytes or the web server drops the connection
-  (`page_builder.MAX_LINE_BYTES`); an upload needs a complete body, a streamed `aiohttp.FormData` hangs; a wrong menu
+  (`cmi.page_builder.MAX_LINE_BYTES`); an upload needs a complete body, a streamed `aiohttp.FormData` hangs; a wrong menu
   password is answered with HTTP 200 and a zero token; the answer to an upload is the status of the last transfer of any kind,
   so only reading the page back tells whether it worked; passwords are part of the login URL, so that request must not
   put its URL into errors or logs.

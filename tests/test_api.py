@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 
-from custom_components.ta_cmi_pages.api import CmiClient
+from custom_components.ta_cmi_pages.cmi.api import CmiClient
 
 
 class _Response:

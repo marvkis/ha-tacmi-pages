@@ -19,22 +19,22 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util.ulid import ulid_now
 
-from .addressing import ON_ERROR_STATUS, SUBSTITUTE_SUFFIX, PageObject
-from .api import CmiClient, CmiError
-from .catalog import PanelStorage, get_client
-from .const import (
+from ..cmi.addressing import ON_ERROR_STATUS, SUBSTITUTE_SUFFIX, PageObject
+from ..cmi.api import CmiClient, CmiError
+from ..cmi.const import SCHEMATIC_DIRECTORY
+from ..cmi.menu import parse_sd_listing
+from ..cmi.page_builder import build_page, build_value_page, has_managed_marker
+from ..cmi.parser import parse_page
+from ..const import (
     CONF_MANAGED,
     CONF_OBJECTS,
     CONF_PAGE_ID,
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
     MAX_PAGE_ID,
-    SCHEMATIC_DIRECTORY,
     SUBENTRY_TYPE_PAGE,
 )
-from .menu import parse_sd_listing
-from .page_builder import build_page, build_value_page, has_managed_marker
-from .parser import parse_page
+from .catalog import PanelStorage, get_client
 
 _LOGGER = logging.getLogger(__name__)
 

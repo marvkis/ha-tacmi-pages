@@ -212,9 +212,14 @@ logger:
 
 ## Development
 
+The code has three parts: the integration at the top of `custom_components/ta_cmi_pages/` (polling, entities,
+config flow), `cmi/` with everything about the C.M.I. itself (HTTP client, page formats, addresses; no Home Assistant
+imports) and `panel/` for the sidebar panel (device tree, generating API pages). `tests/test_structure.py` checks which
+part may import which.
+
 ```bash
-# parser only, without Home Assistant
-python -m pytest tests/test_parser.py
+# library only, without Home Assistant
+python -m pytest tests/test_parser.py tests/test_menu.py
 
 # full suite
 uv venv --python 3.14 --managed-python .venv && source .venv/bin/activate
@@ -226,7 +231,7 @@ The tests run against **synthetic** HTML pages. To also run a read-only smoke te
 test instance, copy `test_config.example.json` to `test_config.local.json` (git-ignored) and fill in host,
 credentials and page ID; without that file the live test is skipped.
 
-The panel lives in `frontend/` (Lit, TypeScript). The bundle in `custom_components/ta_cmi_pages/frontend/` is checked
+The panel lives in `frontend/` (Lit, TypeScript). The bundle in `custom_components/ta_cmi_pages/panel/frontend/` is checked
 in, because an installation has no build step; rebuild it with every change to the sources:
 
 ```bash

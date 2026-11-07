@@ -13,7 +13,7 @@ import sys
 import types
 from datetime import time
 
-_PKG_DIR = pathlib.Path(__file__).resolve().parent.parent / "custom_components" / "ta_cmi_pages"
+_PKG_DIR = pathlib.Path(__file__).resolve().parents[1] / "custom_components/ta_cmi_pages/cmi"
 _pkg = types.ModuleType("cmi_pure")
 _pkg.__path__ = [str(_PKG_DIR)]
 sys.modules["cmi_pure"] = _pkg
