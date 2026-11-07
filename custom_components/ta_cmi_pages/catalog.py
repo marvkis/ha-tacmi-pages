@@ -301,7 +301,13 @@ class Catalog:
             return await self._async_function_rows(node)
         rows = await self._async_read_list(node, cls)
         objects = [
-            {"instance": row.number, "name": row.name, "values": row.values, "pair": row.is_pair}
+            {
+                "instance": row.number,
+                "name": row.name,
+                "values": row.values,
+                "pair": row.is_pair,
+                "has_error": row.has_error,
+            }
             for row in rows
             if row.number is not None and row.used
         ]
@@ -596,6 +602,7 @@ class Catalog:
             "instance": instance,
             "name": row.name,
             "pair": row.is_pair,
+            "has_error": row.has_error,
             "fields": summary["fields"],
             "settings": summary["settings"],
             "points": points,

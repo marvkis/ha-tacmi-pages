@@ -376,7 +376,12 @@ export class TreeView extends LitElement {
         ${this._dot(
           this._exported.has(`${entryId}/${node}/${group}/${object.instance}`),
         )}
-        <span class="value muted small">${object.values.join(" · ")}</span>
+        ${object.has_error
+          ? html`<span class="chip error-chip">${this._t("tree.error")}</span>`
+          : nothing}
+        <span class="value small ${object.has_error ? "error-value" : "muted"}">
+          ${object.values.join(" · ")}
+        </span>
       </button>
     </li>`;
   }
@@ -681,6 +686,14 @@ export class TreeView extends LitElement {
       }
       .name.cmi {
         font-weight: 500;
+      }
+      .error-chip {
+        color: var(--error-color);
+        background: transparent;
+        border: 1px solid var(--error-color);
+      }
+      .error-value {
+        color: var(--error-color);
       }
       .dot {
         flex: none;

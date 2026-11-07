@@ -509,7 +509,10 @@ export class ObjectDetails extends LitElement {
       <div class="point-head">
         <span class="point-label">${row.label}</span>
         ${row.value !== null
-          ? html`<span class="point-value">${row.value}</span>`
+          ? html`<span
+              class="point-value ${this._details?.has_error ? "error-value" : ""}"
+              >${row.value}</span
+            >`
           : row.emptyHint
             ? html`<span class="point-value muted" title=${row.emptyHint}>–</span>`
             : nothing}
@@ -572,6 +575,9 @@ export class ObjectDetails extends LitElement {
         </button>
       </div>
       ${this._error ? html`<div class="error">${this._error}</div>` : nothing}
+      ${details.has_error
+        ? html`<p class="error small" role="status">${t("details.error")}</p>`
+        : nothing}
       ${Object.keys(details.fields).length
         ? html`<h3>${t("details.summary")}</h3>
             <dl>
@@ -625,6 +631,9 @@ export class ObjectDetails extends LitElement {
     css`
       .point-section {
         margin-top: 8px;
+      }
+      .error-value {
+        color: var(--error-color);
       }
       .tabs {
         display: flex;

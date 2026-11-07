@@ -38,6 +38,8 @@ export interface CmiObject {
   name: string;
   values: string[];
   pair: boolean;
+  /** The controller reports an error: the value is probably not a current reading. */
+  has_error?: boolean;
   /** A function without a designation: its type is shown instead. */
   unnamed?: boolean;
   function_type?: string | null;
@@ -87,6 +89,7 @@ export interface Details {
   instance: number;
   name: string;
   pair: boolean;
+  has_error?: boolean;
   fields: Record<string, string | null>;
   settings: SettingRow[];
   points: Point[];

@@ -162,6 +162,8 @@ class ListRow:
     name: str
     values: list[str] = field(default_factory=list)
     is_pair: bool = False
+    # the controller frames this row in red: its value is probably not a current reading
+    has_error: bool = False
     # page code of a row that leads to a further page
     target: str | None = None
 
@@ -191,6 +193,7 @@ class _ListParser(_ClassTreeParser):
                 None,
                 "",
                 is_pair=any(c.endswith("_MIX") for c in classes),
+                has_error="BOX_ERR" in classes,
                 target=(dict(attrs).get("fadresse") or "").lower() or None,
             )
             self.rows.append(self._current)

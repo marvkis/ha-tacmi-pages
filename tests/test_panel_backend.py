@@ -92,7 +92,7 @@ CAN_MENU = (
 )
 CAN_INPUTS = (
     '<div class="HEADLINE">CAN-Bus</div><div class="HEADLINE_M">Analog</div>'
-    '<div class="BOX BOX_BUS_IN"><div class="bez">1: Aussen</div><div class="val"><div>'
+    '<div class="BOX BOX_BUS_IN BOX_ERR"><div class="bez">1: Aussen</div><div class="val"><div>'
     '7.5 °C</div></div></div><div class="BOX BOX_BUS_IN"><div class="bez">2: unbenutzt</div></div>'
     '<div class="BOX BOX_BUS_IN"><div class="bez">3: unbenutzt</div></div>'
 )
@@ -405,12 +405,21 @@ async def test_tree_shows_devices_groups_and_used_objects(ws: Any) -> None:
         ("system", "Systemwerte", True, True),
     ]
     objects = (await ws("get_objects", node=10, group="input"))["result"]
-    assert objects == [{"instance": 1, "name": "Vorlauf", "values": ["17.8 °C"], "pair": False}]
+    assert objects == [
+        {
+            "instance": 1,
+            "name": "Vorlauf",
+            "values": ["17.8 °C"],
+            "pair": False,
+            "has_error": False,
+        }
+    ]
 
 
 async def test_details_combine_summary_and_current_values(ws: Any) -> None:
     details = (await ws("get_details", node=10, group="output", instance=1))["result"]
     assert details["name"] == "Mischer"
+    assert details["has_error"] is False
     assert details["pair"] is True
     assert details["fields"]["type"] == "Ausgangspaar"
     assert {p["point"]: (p["value"], p["changeable"]) for p in details["points"]} == {
@@ -435,8 +444,17 @@ async def test_folder_lists_only_the_lists_of_objects(ws: Any, aioclient_mock: A
 
 async def test_bus_input_can_be_published(hass: HomeAssistant, ws: Any) -> None:
     objects = (await ws("get_objects", node=10, group="can_analog_input"))["result"]
-    assert objects == [{"instance": 1, "name": "Aussen", "values": ["7.5 °C"], "pair": False}]
+    assert objects == [
+        {
+            "instance": 1,
+            "name": "Aussen",
+            "values": ["7.5 °C"],
+            "pair": False,
+            "has_error": True,
+        }
+    ]
     details = (await ws("get_details", node=10, group="can_analog_input", instance=1))["result"]
+    assert details["has_error"] is True
     assert details["fields"] == {"source_node": "Knoten 21"}
     assert details["points"] == [{"point": "value", "value": "7.5 °C", "changeable": False}]
 

@@ -480,6 +480,21 @@ def test_parse_list_page_outputs_with_pair_and_gap() -> None:
     assert rows[2].values == ["Auto", "0.00 V"]
 
 
+def test_error_mark_of_a_list_row() -> None:
+    rows = menu.parse_list_page(
+        '<div class="HEADLINE">CAN-Bus</div><div class="BOX BOX_BUS_IN BOX_ERR"><div class="bez">'
+        '1: Aussen</div><div class="val"><div>0</div></div></div><div class="BOX BOX_BUS_IN">'
+        '<div class="bez">2: Innen</div><div class="val"><div>21.0 °C</div></div></div>'
+        '<div class="BOX BOX_BUS_IN BOX_ERR"><div class="bez">3: unbenutzt</div></div>'
+    )
+    assert [(r.number, r.has_error, r.used) for r in rows] == [
+        (1, True, True),
+        (2, False, True),
+        # the mark does not make a row without a value a used one
+        (3, True, False),
+    ]
+
+
 def test_login_page_detected() -> None:
     assert menu.is_login_page(LOGIN_PAGE)
     assert not menu.is_login_page(INPUTS)

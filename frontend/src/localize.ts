@@ -95,6 +95,9 @@ const en = {
   "details.action_confirm":
     "“{name}” becomes a button in Home Assistant. The controller carries it out on a press without asking again, and some actions, such as deleting counters, cannot be undone. Export it?",
   "tree.exported": "Exported to an API page",
+  "tree.error": "Error",
+  "details.error":
+    "The controller reports an error here. The value shown is probably not a current reading.",
   "details.complete": "Add what is missing",
   "details.edit_name": "Edit name in Home Assistant: {name}",
   "details.partly": "Partly",
@@ -239,6 +242,9 @@ const de: Record<TextKey, string> = {
   "details.action_confirm":
     "„{name}“ wird in Home Assistant zu einer Schaltfläche. Der Regler führt sie beim Drücken ohne weitere Rückfrage aus, und manche Aktionen, etwa das Löschen von Zählern, lassen sich nicht rückgängig machen. Exportieren?",
   "tree.exported": "Auf eine API-Page exportiert",
+  "tree.error": "Fehler",
+  "details.error":
+    "Der Regler meldet hier einen Fehler. Der angezeigte Wert ist vermutlich kein aktueller Messwert.",
   "details.complete": "Fehlendes ergänzen",
   "details.edit_name": "Name in Home Assistant bearbeiten: {name}",
   "details.partly": "Teilweise",
