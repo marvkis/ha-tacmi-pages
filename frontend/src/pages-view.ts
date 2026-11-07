@@ -7,6 +7,7 @@ import {
   type Cmi,
   type Draft,
   type Hass,
+  type OnError,
   type Page,
   type PageObject,
 } from "./api";
@@ -132,6 +133,33 @@ export class PagesView extends LitElement {
     return `${t("tree.can_id", { node: obj.node })} · ${objectClass} ${obj.instance} · ${point}`;
   }
 
+  /** Whether a substitute value is defined is only known in the details of the input. */
+  private _renderOnError(
+    obj: PageObject,
+    update: (change: Partial<PageObject>) => void,
+  ) {
+    const t = this._t;
+    const current = obj.on_error ?? "unavailable";
+    const modes: OnError[] =
+      current === "substitute"
+        ? ["unavailable", "substitute", "status"]
+        : ["unavailable", "status"];
+    return html`<label class="on-error small muted">
+      ${t("on_error.label")}
+      <select
+        @change=${(event: Event) =>
+          update({ on_error: (event.target as HTMLSelectElement).value as OnError })}
+      >
+        ${modes.map(
+          (mode) =>
+            html`<option value=${mode} ?selected=${mode === current}>
+              ${t(`on_error.${mode}`)}
+            </option>`,
+        )}
+      </select>
+    </label>`;
+  }
+
   private _renderObject(entryId: string, page: Page, obj: PageObject) {
     const t = this._t;
     const update = (change: Partial<PageObject>) =>
@@ -145,6 +173,9 @@ export class PagesView extends LitElement {
         ${this._objectLabel(obj)}
         ${obj.writable ? html` · <span class="chip">${t("details.writable")}</span>` : nothing}
       </div>
+      ${/_input$/.test(obj.object_class)
+        ? this._renderOnError(obj, update)
+        : nothing}
       <div class="row">
         <input
           class="grow"
@@ -295,6 +326,10 @@ export class PagesView extends LitElement {
   static override styles = [
     sharedStyles,
     css`
+      .on-error {
+        display: block;
+        margin: 2px 0 4px;
+      }
       .device-link {
         color: var(--primary-color);
         font-size: 0.875rem;

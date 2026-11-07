@@ -19,7 +19,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util.ulid import ulid_now
 
-from .addressing import PageObject
+from .addressing import ON_ERROR_STATUS, SUBSTITUTE_SUFFIX, PageObject
 from .api import CmiClient, CmiError
 from .catalog import PanelStorage, get_client
 from .const import (
@@ -305,6 +305,9 @@ class PagePublisher:
         warnings = []
         for obj in objects:
             entry = by_name.get(obj.key)
+            substitute = by_name.get(f"{obj.key}{SUBSTITUTE_SUFFIX}")
+            if entry is not None and entry.value == "" and substitute is not None:
+                entry = substitute
             # an unused object answers with nothing at all
             if entry is None or (
                 isinstance(entry.value, str)
@@ -318,10 +321,16 @@ class PagePublisher:
     ) -> None:
         """Remove the entities of removed objects and of those that change their platform."""
         new_write = {obj.key: obj.writable for obj in objects}
+        new_mode = {obj.key: obj.error_mode for obj in objects}
         stale = {
             f"{subentry_id}_{obj.key}"
             for obj in old_objects
             if new_write.get(obj.key) != obj.writable
+        }
+        stale |= {
+            f"{subentry_id}_{obj.key}_error"
+            for obj in old_objects
+            if obj.error_mode == ON_ERROR_STATUS and new_mode.get(obj.key) != ON_ERROR_STATUS
         }
         registry = er.async_get(self._hass)
         for entity in er.async_entries_for_config_entry(registry, self._entry.entry_id):

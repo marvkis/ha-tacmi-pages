@@ -34,6 +34,9 @@ REQUEST_TIMEOUT = 10  # seconds
 # whose changerx2 page could not be loaded / parsed
 CHANGER_RETRY_INTERVAL = 600  # seconds
 
+# how often the error marks of the lists are read, for bus inputs whose entities depend on them
+ERROR_MONITOR_SECONDS = 60
+
 # An action that is only held while pressed: the menu sends 1 and, on release, 0. A press in Home
 # Assistant has no duration, so it holds it this long.
 ACTION_PULSE_SECONDS = 1

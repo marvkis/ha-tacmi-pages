@@ -381,6 +381,39 @@ def test_system_value_address_has_its_group_as_sub_index() -> None:
             addressing.system_data_point(bad)
 
 
+def _bus_input(**kwargs: object) -> object:
+    data = {
+        "node": 10,
+        "object_class": "can_analog_input",
+        "instance": 1,
+        "point": "value",
+        "description": "Aussen",
+    }
+    return addressing.PageObject.from_dict({**data, **kwargs})
+
+
+def test_behaviour_on_an_error_is_only_for_bus_inputs() -> None:
+    assert _bus_input().error_mode == "unavailable"
+    assert _bus_input(on_error="status").error_mode == "status"
+    assert _output_mode().error_mode is None
+    with pytest.raises(ValueError, match="behaviour"):
+        _bus_input(on_error="nope")
+    with pytest.raises(ValueError, match="behaviour"):
+        _output_mode(on_error="status")
+    assert "on_error" not in _bus_input().as_dict()
+    assert _bus_input(on_error="status").as_dict()["on_error"] == "status"
+
+
+def test_substitute_value_is_only_read_where_the_value_stays_empty() -> None:
+    plain = page_builder.build_page([_bus_input()]).decode()
+    assert "__sub" not in plain
+    substitute = page_builder.build_page([_bus_input(on_error="substitute")]).decode()
+    assert "t n10_canai1_value__sub x: " in substitute
+    assert "c o c 10022200A87" in substitute
+    digital = _bus_input(object_class="can_digital_input", on_error="substitute")
+    assert digital.substitute_address is None
+
+
 def test_section_of_a_function() -> None:
     assert addressing.function_section_page("outputs") == 0x5C07
     assert addressing.function_section_page("sub:5c11") == 0x5C11

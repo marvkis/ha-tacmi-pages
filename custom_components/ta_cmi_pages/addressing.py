@@ -14,6 +14,14 @@ from typing import Any
 # not known, and this one needs none
 DEVICE_TYPE_CODE = "87"
 
+# what the entity of a bus input does while the controller reports an error for it
+ON_ERROR_UNAVAILABLE = "unavailable"
+ON_ERROR_SUBSTITUTE = "substitute"
+ON_ERROR_STATUS = "status"
+ON_ERROR_MODES = (ON_ERROR_UNAVAILABLE, ON_ERROR_SUBSTITUTE, ON_ERROR_STATUS)
+# name of the extra object on a page that reads a substitute value
+SUBSTITUTE_SUFFIX = "__sub"
+
 _PAGE_TYPE_MENU = 0x5800
 MENU_MAIN = 0x00
 MENU_VERSION = 0x0B
@@ -65,6 +73,10 @@ class ObjectClass:
     has_dynamic_points: bool = False
     # a list of values without objects; the group of the system values it shows
     system_group: int | None = None
+    # a bus input: the setting for its value on a timeout, whose option 0 keeps the last value
+    substitute_setting: int | None = None
+    # the substitute value, for a class whose page stays empty on an error instead of showing it
+    substitute_value: int | None = None
 
     @property
     def implemented(self) -> bool:
@@ -77,7 +89,16 @@ class ObjectClass:
         return self.has_dynamic_points or bool(self.points)
 
 
-def _bus_input(key: str, short: str, menu: int, parent: str, page: int, block: int) -> ObjectClass:
+def _bus_input(
+    key: str,
+    short: str,
+    menu: int,
+    parent: str,
+    page: int,
+    block: int,
+    substitute_setting: int,
+    substitute_value: int | None = None,
+) -> ObjectClass:
     """Build a bus input: its value is at block + 0x50, like that of a physical input.
 
     Confirmed on real pages for the DL inputs (2150) and CAN analog inputs (2250). On unused
@@ -92,6 +113,8 @@ def _bus_input(key: str, short: str, menu: int, parent: str, page: int, block: i
         settings_page_type=page,
         summary=(SummaryField(summary_key, block + 0x10),),
         points=(DataPoint("value", block + 0x50, list_value=0),),
+        substitute_setting=substitute_setting,
+        substitute_value=substitute_value,
     )
 
 
@@ -169,12 +192,12 @@ OBJECT_CLASSES: dict[str, ObjectClass] = {
         ),
         ObjectClass(key="function", short="fn", menu=0x05, has_dynamic_points=True),
         ObjectClass(key="can_bus", short="can", menu=0x07, is_folder=True),
-        _bus_input("can_analog_input", "canai", 0x20, "can_bus", 0x5905, 0x2200),
-        _bus_input("can_digital_input", "candi", 0x21, "can_bus", 0x5985, 0x2300),
+        _bus_input("can_analog_input", "canai", 0x20, "can_bus", 0x5905, 0x2200, 0x221F, 0x2220),
+        _bus_input("can_digital_input", "candi", 0x21, "can_bus", 0x5985, 0x2300, 0x2315),
         _bus_output("can_analog_output", "canao", 0x22, "can_bus", 0x5945, 0x2280, 0x2293),
         _bus_output("can_digital_output", "cando", 0x23, "can_bus", 0x59C5, 0x2380, 0x2393),
         ObjectClass(key="dl_bus", short="dl", menu=0x08, is_folder=True),
-        _bus_input("dl_input", "dli", 0x30, "dl_bus", 0x5885, 0x2100),
+        _bus_input("dl_input", "dli", 0x30, "dl_bus", 0x5885, 0x2100, 0x2114),
         _bus_output("dl_output", "dlo", 0x31, "dl_bus", 0x58C5, 0x2180, 0x2192),
         ObjectClass(key="modbus", short="mb", menu=0x12, is_folder=True),
         ObjectClass(key="system", short="sys", menu=0x0E, is_folder=True),
@@ -182,7 +205,7 @@ OBJECT_CLASSES: dict[str, ObjectClass] = {
         ObjectClass(key="system_2", short="sys2", menu=0xC5, parent="system", system_group=2),
         ObjectClass(key="system_3", short="sys3", menu=0xC6, parent="system", system_group=3),
         ObjectClass(key="system_4", short="sys4", menu=0xC7, parent="system", system_group=4),
-        _bus_input("modbus_input", "mbi", 0x37, "modbus", 0x5B85, 0x2700),
+        _bus_input("modbus_input", "mbi", 0x37, "modbus", 0x5B85, 0x2700, 0x2725),
         _bus_output("modbus_output", "mbo", 0x38, "modbus", 0x5BC5, 0x2780, 0x279C),
     )
 }
@@ -340,6 +363,22 @@ class PageObject:
     point: str
     description: str
     writable: bool = False
+    on_error: str | None = None
+
+    @property
+    def error_mode(self) -> str | None:
+        """Return what the entity does on an error, None for an object that has no such choice."""
+        if OBJECT_CLASSES[self.object_class].substitute_setting is None:
+            return None
+        return self.on_error or ON_ERROR_UNAVAILABLE
+
+    @property
+    def substitute_address(self) -> str | None:
+        """Return where a page reads a substitute value that the value itself does not show."""
+        index = OBJECT_CLASSES[self.object_class].substitute_value
+        if index is None or self.error_mode != ON_ERROR_SUBSTITUTE:
+            return None
+        return page_address(self.node, self.instance, index)
 
     @property
     def data_point(self) -> DataPoint:
@@ -389,7 +428,7 @@ class PageObject:
 
     def as_dict(self) -> dict[str, Any]:
         """Return the JSON form stored in the subentry and the drafts."""
-        return {
+        data = {
             "node": self.node,
             "object_class": self.object_class,
             "instance": self.instance,
@@ -397,6 +436,9 @@ class PageObject:
             "description": self.description,
             "writable": self.writable,
         }
+        if self.on_error:
+            data["on_error"] = self.on_error
+        return data
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> PageObject:
@@ -408,7 +450,13 @@ class PageObject:
             point=str(data["point"]),
             description=str(data.get("description") or ""),
             writable=bool(data.get("writable")),
+            on_error=data.get("on_error"),
         )
+        if obj.on_error is not None and (
+            obj.on_error not in ON_ERROR_MODES
+            or OBJECT_CLASSES[obj.object_class].substitute_setting is None
+        ):
+            raise ValueError(f"{obj.key} cannot have this behaviour on an error")
         if not 1 <= obj.node <= 62 or not 1 <= obj.instance <= 255:
             raise ValueError("node or instance out of range")
         if obj.writable and obj.data_point.write_index is None:

@@ -11,9 +11,21 @@ from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
+from .addressing import ON_ERROR_STATUS, ON_ERROR_UNAVAILABLE
 from .const import DOMAIN
 from .coordinator import CmiConfigEntry, CmiCoordinator
 from .parser import CmiEntry
+
+
+def page_device_info(coordinator: CmiCoordinator) -> DeviceInfo:
+    """Return the device of an API page."""
+    return DeviceInfo(
+        identifiers={(DOMAIN, coordinator.subentry.subentry_id)},
+        name=coordinator.subentry.title,
+        manufacturer="Technische Alternative",
+        model="C.M.I. API Page",
+        configuration_url=f"http://{coordinator.config_entry.data[CONF_HOST]}/",
+    )
 
 
 class CmiEntity(CoordinatorEntity[CmiCoordinator]):
@@ -27,20 +39,13 @@ class CmiEntity(CoordinatorEntity[CmiCoordinator]):
     def __init__(self, coordinator: CmiCoordinator, short_name: str) -> None:
         super().__init__(coordinator)
         self._short_name = short_name
-        entry = coordinator.config_entry
         subentry = coordinator.subentry
         self._attr_unique_id = f"{subentry.subentry_id}_{short_name}"
         first = (coordinator.data or {}).get(short_name)
         self._attr_name = (
             first.parsed.description if first and first.parsed.description else short_name
         )
-        self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, subentry.subentry_id)},
-            name=subentry.title,
-            manufacturer="Technische Alternative",
-            model="C.M.I. API Page",
-            configuration_url=f"http://{entry.data[CONF_HOST]}/",
-        )
+        self._attr_device_info = page_device_info(coordinator)
 
     @property
     def cmi(self) -> CmiEntry | None:
@@ -52,13 +57,29 @@ class CmiEntity(CoordinatorEntity[CmiCoordinator]):
 
     @property
     def available(self) -> bool:
-        """Entity is available while the object exists on the API page."""
-        return super().available and self.cmi is not None
+        """Entity is available while the object exists on the API page, and has no error."""
+        return super().available and self.cmi is not None and not self._hidden_by_error
+
+    @property
+    def _error_known(self) -> bool:
+        """Return whether the controller reports an error for this object."""
+        obj = self.coordinator.objects.get(self._short_name)
+        monitor = self.coordinator.error_monitor
+        return obj is not None and monitor is not None and monitor.has_error(obj)
+
+    @property
+    def _hidden_by_error(self) -> bool:
+        obj = self.coordinator.objects.get(self._short_name)
+        return obj is not None and obj.error_mode == ON_ERROR_UNAVAILABLE and self._error_known
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        """Expose the C.M.I. object name."""
-        return {"cmi_name": self._short_name}
+        """Expose the C.M.I. object name, and an error as far as the page asks for it."""
+        attributes: dict[str, Any] = {"cmi_name": self._short_name}
+        obj = self.coordinator.objects.get(self._short_name)
+        if obj is not None and obj.error_mode in (ON_ERROR_UNAVAILABLE, ON_ERROR_STATUS):
+            attributes["cmi_error"] = self._error_known
+        return attributes
 
 
 def async_setup_dynamic_entities(

@@ -45,6 +45,7 @@ custom_components/ta_cmi_pages/
   publisher.py      drafts, page ID allocation, publish and delete of generated pages, helper page
   websocket_api.py  commands of the panel, admin only
   panel.py          registration of the sidebar panel
+  error_monitor.py  reads the error marks of bus inputs from the list pages, only if a page needs them
   frontend/         checked-in bundle of the panel, built from ../../frontend
   config_flow.py    config + options flow, reauth
   entity.py         shared base entity
@@ -181,4 +182,7 @@ component symlinked in, plus a fake C.M.I. See `../ha-dev/README.md`. Restart HA
   `Kalibrierwert`). Matching them by value would risk entities with a wrong value, so it was left out on purpose.
 - Pressing an action was verified on a real C.M.I. with a step switch (`Stufe +`/`Stufe -`); a deactivated action is ignored by the
   controller. For an action held while pressed, only its requests are verified: the blind in the test setup shows no effect.
+- `BOX_ERR` on bus inputs: an API page delivers a substitute, start or last value without any mark, so `error_monitor` reads the
+  list pages. That the mark goes away with a working source is not verified: the test setup has none. Whether a sensor error on a
+  physical input sets it as well is not known. The setting for the substitute value of DL inputs (`2114`) is an assumption.
 - The file of a generated page stays on the SD card when its subentry is deleted through the integration card.

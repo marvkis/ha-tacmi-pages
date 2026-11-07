@@ -8,7 +8,7 @@ from __future__ import annotations
 import html
 from collections.abc import Iterable, Mapping
 
-from .addressing import PageObject
+from .addressing import SUBSTITUTE_SUFFIX, PageObject
 from .parser import CLASS_ACTION, CLASS_ACTION_PULSE
 
 # text only on generated pages: its rendered form tells them apart from pages of the TA-Designer,
@@ -69,6 +69,13 @@ def build_page(objects: Iterable[PageObject]) -> bytes:
             f"c o c {obj.read_address}",
             "t </div>",
         ]
+        if obj.substitute_address:
+            lines += [
+                f't <div id="pos{position}s">',
+                f"{_NAME_PREFIX}{obj.key}{SUBSTITUTE_SUFFIX} x{_NAME_SUFFIX}",
+                f"c o c {obj.substitute_address}",
+                "t </div>",
+            ]
     lines.append(".")
     return "\r\n".join(lines).encode()
 

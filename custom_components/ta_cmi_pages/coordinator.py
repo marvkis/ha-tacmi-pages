@@ -17,14 +17,17 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
+from .addressing import SUBSTITUTE_SUFFIX, PageObject
 from .api import CmiAuthError, CmiClient, CmiConnectionError
 from .const import (
     ACTION_PULSE_SECONDS,
     CHANGER_RETRY_INTERVAL,
+    CONF_OBJECTS,
     CONF_PAGE_ID,
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
 )
+from .error_monitor import ErrorMonitor
 from .parser import (
     ChangerX2,
     CmiEntry,
@@ -43,6 +46,7 @@ class CmiRuntime:
 
     client: CmiClient
     coordinators: dict[str, CmiCoordinator]
+    error_monitor: ErrorMonitor
 
 
 type CmiConfigEntry = ConfigEntry[CmiRuntime]
@@ -53,6 +57,39 @@ class _ChangerCache:
     address: str
     changer: ChangerX2 | None
     fetched: float
+
+
+def page_objects(subentry: ConfigSubentry) -> dict[str, PageObject]:
+    """Return the objects of a generated page by their names; an invalid one is left out."""
+    objects = {}
+    for data in subentry.data.get(CONF_OBJECTS, []):
+        try:
+            obj = PageObject.from_dict(data)
+        except (KeyError, StopIteration, TypeError, ValueError) as err:
+            _LOGGER.warning("Ignoring an invalid object of %s: %s", subentry.title, err)
+        else:
+            objects[obj.key] = obj
+    return objects
+
+
+def _with_substitutes(parsed: list[ParsedEntry]) -> list[ParsedEntry]:
+    """Show a substitute value where the value itself is empty, and hide its helper object."""
+    substitutes = {
+        entry.short_name.removesuffix(SUBSTITUTE_SUFFIX): entry
+        for entry in parsed
+        if entry.short_name.endswith(SUBSTITUTE_SUFFIX)
+    }
+    result = []
+    for entry in parsed:
+        if entry.short_name.endswith(SUBSTITUTE_SUFFIX):
+            continue
+        substitute = substitutes.get(entry.short_name)
+        if substitute is not None and entry.value == "":
+            entry = replace(
+                entry, kind=substitute.kind, value=substitute.value, unit=substitute.unit
+            )
+        result.append(entry)
+    return result
 
 
 class CmiCoordinator(DataUpdateCoordinator[dict[str, CmiEntry]]):
@@ -66,6 +103,7 @@ class CmiCoordinator(DataUpdateCoordinator[dict[str, CmiEntry]]):
         entry: CmiConfigEntry,
         subentry: ConfigSubentry,
         client: CmiClient,
+        objects: dict[str, PageObject] | None = None,
     ) -> None:
         super().__init__(
             hass,
@@ -78,6 +116,9 @@ class CmiCoordinator(DataUpdateCoordinator[dict[str, CmiEntry]]):
         )
         self.subentry = subentry
         self.client = client
+        # the objects of a generated page, by their names on it
+        self.objects = objects or {}
+        self.error_monitor: ErrorMonitor | None = None
         self._changers: dict[str, _ChangerCache] = {}
         # monotonic time of the last command sent per entry (de-bounce for polls
         # that were already in flight when the command was sent)
@@ -89,7 +130,7 @@ class CmiCoordinator(DataUpdateCoordinator[dict[str, CmiEntry]]):
             html = await self.client.async_get_page(self.subentry.data[CONF_PAGE_ID])
             parsed = parse_page(html)
             result: dict[str, CmiEntry] = {}
-            for entry in parsed:
+            for entry in _with_substitutes(parsed):
                 changer = None
                 if entry.field_type is FieldType.FORM_VALUE and entry.address:
                     changer = await self._async_get_changer(entry)

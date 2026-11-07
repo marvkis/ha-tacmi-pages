@@ -151,6 +151,10 @@ class FakeCmi:
         self.files = {"1.CGI": b"t <div>hk1 Designer: \r\nc o c 10020500A91\r\nt </div>\r\n."}
         self.version = _version()
         self.upload_fails = False
+        self.can_input_error = True
+        self.can_input_list_fails = False
+        self.can_input_list_reads = 0
+        self.substitute_defined = True
         self.uploads = 0
         self.transfer_status = "100#Data upload was successful!"
         self.page_get_fails = False
@@ -191,6 +195,12 @@ class FakeCmi:
 
     async def _menu(self, method: str, url: Any, data: Any) -> Any:
         code = url.query["pagex2"]
+        if code == "0a205800":
+            self.can_input_list_reads += 1
+            if self.can_input_list_fails:
+                raise aiohttp.ClientError("reading the list failed")
+            if not self.can_input_error:
+                return self._response(url, CAN_INPUTS.replace(" BOX_ERR", ""))
         cookie = (self.mock.mock_calls[-1][3] or {}).get("Cookie")
         pages = {
             "0a005800": MAIN_MENU,
@@ -252,6 +262,18 @@ class FakeCmi:
                 '<input type="hidden" id="changeadr" name="changeadrx2" value="1">'
                 '<input type="number" id="changetotimeh" value="05" max="24" min="0" name="x">'
                 '<input type="number" id="changetotimem" value="30" max="59" min="0" name="x">'
+            )
+        elif address[3:7] == "221F":
+            selected = "1" if self.substitute_defined else "0"
+            text = (
+                '<input type="hidden" id="changeadr" name="changeadrx2" value="1">'
+                '<select id="changeto" name="changetox2">'
+                + "".join(
+                    f'<option value="{value}"'
+                    f"{' selected=selected' if value == selected else ''}>{label}</option>"
+                    for value, label in (("0", "Unverändert"), ("1", "Benutzerdefiniert"))
+                )
+                + "</select>"
             )
         elif address[3:7] == "4293":
             text = _select("Auto")
@@ -456,20 +478,10 @@ async def test_bus_input_can_be_published(hass: HomeAssistant, ws: Any) -> None:
     details = (await ws("get_details", node=10, group="can_analog_input", instance=1))["result"]
     assert details["has_error"] is True
     assert details["fields"] == {"source_node": "Knoten 21"}
-    assert details["points"] == [{"point": "value", "value": "7.5 °C", "changeable": False}]
+    point = details["points"][0]
+    assert (point["point"], point["value"], point["changeable"]) == ("value", "7.5 °C", False)
 
-    page = await _draft(
-        ws,
-        [
-            {
-                "node": 10,
-                "object_class": "can_analog_input",
-                "instance": 1,
-                "point": "value",
-                "description": "Aussen",
-            }
-        ],
-    )
+    page = await _draft(ws, [_bus_object("substitute")])
     result = (await ws("publish_page", page=page))["result"]
     await hass.async_block_till_done()
     assert result["warnings"] == []
@@ -489,6 +501,143 @@ async def test_bus_output_has_mode_and_value(ws: Any) -> None:
         {"point": "mode", "value": "Auto", "changeable": True},
         {"point": "value", "value": "15.0 °C", "changeable": False},
     ]
+
+
+def _bus_object(on_error: str | None = None) -> dict[str, Any]:
+    data = {
+        "node": 10,
+        "object_class": "can_analog_input",
+        "instance": 1,
+        "point": "value",
+        "description": "Aussen",
+    }
+    return {**data, "on_error": on_error} if on_error else data
+
+
+async def _publish_bus_input(hass: HomeAssistant, ws: Any, on_error: str | None) -> dict[str, Any]:
+    page = await _draft(ws, [_bus_object(on_error)])
+    result = (await ws("publish_page", page=page))["result"]
+    await hass.async_block_till_done(wait_background_tasks=True)
+    return result
+
+
+def _state_of(hass: HomeAssistant, platform: str, unique_id: str) -> Any:
+    entity_id = er.async_get(hass).async_get_entity_id(platform, DOMAIN, unique_id)
+    assert entity_id is not None, unique_id
+    return hass.states.get(entity_id)
+
+
+async def _read_error_marks(hass: HomeAssistant, entry: MockConfigEntry) -> None:
+    await entry.runtime_data.error_monitor.async_read()
+    await hass.async_block_till_done()
+
+
+async def test_unavailable_while_an_error_is_reported(
+    hass: HomeAssistant, ws: Any, fake_cmi: FakeCmi, entry: MockConfigEntry
+) -> None:
+    result = await _publish_bus_input(hass, ws, None)
+    unique_id = f"{result['id']}_n10_canai1_value"
+    assert _state_of(hass, "sensor", unique_id).state == "unavailable"
+
+    fake_cmi.can_input_error = False
+    await _read_error_marks(hass, entry)
+    state = _state_of(hass, "sensor", unique_id)
+    assert state.state == "7.5"
+    assert state.attributes["cmi_error"] is False
+
+
+async def test_status_is_a_separate_entity(
+    hass: HomeAssistant, ws: Any, fake_cmi: FakeCmi, entry: MockConfigEntry
+) -> None:
+    result = await _publish_bus_input(hass, ws, "status")
+    unique_id = f"{result['id']}_n10_canai1_value"
+    assert _state_of(hass, "sensor", unique_id).state == "7.5"
+    status = _state_of(hass, "binary_sensor", f"{unique_id}_error")
+    assert status.state == "on"
+    assert status.attributes["device_class"] == "problem"
+
+    fake_cmi.can_input_error = False
+    await _read_error_marks(hass, entry)
+    assert _state_of(hass, "binary_sensor", f"{unique_id}_error").state == "off"
+    assert _state_of(hass, "sensor", unique_id).state == "7.5"
+
+
+async def test_status_is_unavailable_while_the_list_cannot_be_read(
+    hass: HomeAssistant, ws: Any, fake_cmi: FakeCmi, entry: MockConfigEntry
+) -> None:
+    result = await _publish_bus_input(hass, ws, "status")
+    unique_id = f"{result['id']}_n10_canai1_value"
+    fake_cmi.can_input_list_fails = True
+    await _read_error_marks(hass, entry)
+    assert _state_of(hass, "binary_sensor", f"{unique_id}_error").state == "unavailable"
+    assert _state_of(hass, "sensor", unique_id).state == "7.5"
+
+
+async def test_substitute_mode_reads_no_list_and_keeps_the_value(
+    hass: HomeAssistant, ws: Any, fake_cmi: FakeCmi, aioclient_mock: Any
+) -> None:
+    result = await _publish_bus_input(hass, ws, "substitute")
+    assert _state_of(hass, "sensor", f"{result['id']}_n10_canai1_value").state == "7.5"
+    assert fake_cmi.can_input_list_reads == 0
+
+
+async def test_empty_value_is_replaced_by_the_substitute(
+    hass: HomeAssistant, ws: Any, fake_cmi: FakeCmi
+) -> None:
+    fake_cmi.values["2250"] = ""
+    fake_cmi.values["2220"] = "3.5 °C"
+    page = await _draft(ws, [_bus_object("substitute")])
+    result = (await ws("publish_page", page=page))["result"]
+    assert result["warnings"] == []
+    await hass.async_block_till_done()
+    assert _state_of(hass, "sensor", f"{result['id']}_n10_canai1_value").state == "3.5"
+    # the helper object does not become an entity
+    assert not er.async_get(hass).async_get_entity_id(
+        "sensor", DOMAIN, f"{result['id']}_n10_canai1_value__sub"
+    )
+
+
+async def test_changing_the_mode_removes_the_status_entity(
+    hass: HomeAssistant, ws: Any, fake_cmi: FakeCmi
+) -> None:
+    result = await _publish_bus_input(hass, ws, "status")
+    registry = er.async_get(hass)
+    unique_id = f"{result['id']}_n10_canai1_value_error"
+    assert registry.async_get_entity_id("binary_sensor", DOMAIN, unique_id)
+    await _draft(ws, [_bus_object("unavailable")], page=result["id"])
+    assert (await ws("publish_page", page=result["id"]))["success"]
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert registry.async_get_entity_id("binary_sensor", DOMAIN, unique_id) is None
+
+
+async def test_no_list_is_read_without_a_bus_input(
+    hass: HomeAssistant, ws: Any, fake_cmi: FakeCmi, entry: MockConfigEntry
+) -> None:
+    page = await _draft(ws, [INPUT_VALUE])
+    await ws("publish_page", page=page)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    await _read_error_marks(hass, entry)
+    assert fake_cmi.can_input_list_reads == 0
+
+
+@pytest.mark.parametrize(
+    ("defined", "modes", "default"),
+    [
+        (True, ["unavailable", "substitute", "status"], "substitute"),
+        (False, ["unavailable", "status"], "unavailable"),
+    ],
+)
+async def test_details_offer_the_behaviour_by_the_substitute_setting(
+    ws: Any, fake_cmi: FakeCmi, defined: bool, modes: list[str], default: str
+) -> None:
+    fake_cmi.substitute_defined = defined
+    details = (await ws("get_details", node=10, group="can_analog_input", instance=1))["result"]
+    assert details["points"][0]["on_error"] == {"modes": modes, "default": default}
+
+
+async def test_invalid_behaviour_is_refused(ws: Any) -> None:
+    response = await ws("save_draft", title="x", scan_interval=10, objects=[_bus_object("nope")])
+    assert response["error"]["code"] == "invalid_object"
 
 
 async def test_fixed_value_summary_and_changeable_value(ws: Any) -> None:

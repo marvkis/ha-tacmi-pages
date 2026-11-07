@@ -103,5 +103,12 @@
         }
       }
     }
+  },
+  "entity": {
+    "binary_sensor": {
+      "input_error": {
+        "name": "{name} error"
+      }
+    }
   }
 }

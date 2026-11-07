@@ -16,7 +16,8 @@ from homeassistant.helpers.typing import ConfigType
 
 from .api import CmiClient
 from .const import DOMAIN, PLATFORMS, SUBENTRY_TYPE_PAGE
-from .coordinator import CmiConfigEntry, CmiCoordinator, CmiRuntime
+from .coordinator import CmiConfigEntry, CmiCoordinator, CmiRuntime, page_objects
+from .error_monitor import ErrorMonitor
 from .panel import async_register_panel, async_unregister_panel
 from .websocket_api import async_register_commands, async_remove_panel_data
 
@@ -43,16 +44,26 @@ async def async_setup_entry(hass: HomeAssistant, entry: CmiConfigEntry) -> bool:
         entry.data[CONF_USERNAME],
         entry.data[CONF_PASSWORD],
     )
+    pages = {
+        subentry_id: subentry
+        for subentry_id, subentry in entry.subentries.items()
+        if subentry.subentry_type == SUBENTRY_TYPE_PAGE
+    }
+    objects = {subentry_id: page_objects(subentry) for subentry_id, subentry in pages.items()}
+    monitor = ErrorMonitor(
+        hass, entry, client, [obj for page in objects.values() for obj in page.values()]
+    )
     coordinators: dict[str, CmiCoordinator] = {}
-    for subentry_id, subentry in entry.subentries.items():
-        if subentry.subentry_type != SUBENTRY_TYPE_PAGE:
-            continue
-        coordinator = CmiCoordinator(hass, entry, subentry, client)
+    for subentry_id, subentry in pages.items():
+        coordinator = CmiCoordinator(hass, entry, subentry, client, objects[subentry_id])
+        coordinator.error_monitor = monitor
+        monitor.async_add_listener(coordinator.async_update_listeners)
         await coordinator.async_config_entry_first_refresh()
         coordinators[subentry_id] = coordinator
-    entry.runtime_data = CmiRuntime(client, coordinators)
+    entry.runtime_data = CmiRuntime(client, coordinators, monitor)
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    monitor.async_start()
     return True
 
 

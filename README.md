@@ -124,6 +124,12 @@ Good to know:
   window as a begin and end time, or the whole program. Home Assistant cannot show the time 24:00, so such an entity is
   `unknown` with the attribute `cmi_value: "24:00"`, and it cannot set this time.
 - A **blue dot** in the tree marks what is exported, on the value and everything above it, including unpublished changes.
+- **Errors of bus inputs:** the controller marks a CAN, DL or Modbus input with an error, for example if its source does not
+  answer, while its value still looks like a reading. The panel shows this in red. For each exported input you choose what its
+  entity does then: **Unavailable** (the default without a substitute value), **Substitute value** (the default if the controller
+  has one set; only offered then) or **Value + status** (a separate problem entity beside the value). All but the substitute
+  value need the lists of the device menu, read once a minute only for such inputs. So an error shows up to a minute late, on top
+  of the timeout on the controller.
 - **System values** (general, time, date, sun) can be exported as well. The messages of a controller are among the general ones.
 - The **actions** of a function, such as starting a timer, can be exported as buttons. The panel asks before exporting one, and
   a press in Home Assistant then carries it out **without asking again**, including those that cannot be undone, such as deleting

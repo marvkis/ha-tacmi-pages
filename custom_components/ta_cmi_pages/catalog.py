@@ -28,6 +28,9 @@ from .addressing import (
     MENU_MAIN,
     MENU_VERSION,
     OBJECT_CLASSES,
+    ON_ERROR_MODES,
+    ON_ERROR_SUBSTITUTE,
+    ON_ERROR_UNAVAILABLE,
     SYSTEM_OBJECT_CLASS,
     ObjectClass,
     function_data_point,
@@ -516,6 +519,18 @@ class Catalog:
         changer = parse_changer_page(html, f"{node}/{instance}/{index:04X}")
         return changer.current if changer is not None else None
 
+    async def _async_has_substitute(self, node: int, cls: ObjectClass, instance: int) -> bool:
+        """Return whether a bus input has a value set for a timeout: option 0 keeps the last."""
+        if cls.substitute_setting is None:
+            return False
+        html = await self._client.async_get_changer_page(
+            page_address(node, instance, cls.substitute_setting)
+        )
+        changer = parse_changer_page(html, f"{node}/{instance}/substitute")
+        if changer is None or changer.current is None:
+            return False
+        return changer.options.get(changer.current) != "0"
+
     async def _async_summary(
         self, node: int, cls: ObjectClass, instance: int, *, refresh: bool
     ) -> dict[str, Any]:
@@ -523,7 +538,13 @@ class Catalog:
         key = f"{cls.key}:{instance}"
         level = self._level(node)
         cached = summaries.get(key)
-        if cached is not None and cached["level"] == level and not refresh:
+        # entries of an earlier version do not know about a substitute value yet
+        if (
+            cached is not None
+            and cached["level"] == level
+            and "substitute" in cached
+            and not refresh
+        ):
             return cached
 
         # the change forms need no login, unlike the settings pages
@@ -551,7 +572,13 @@ class Catalog:
                     page_address(node, instance, point.write_index)
                 )
                 changeable[point.key] = parse_changer_page(html, point.key) is not None
-        summary = {"level": level, "fields": fields, "settings": settings, "changeable": changeable}
+        summary = {
+            "level": level,
+            "fields": fields,
+            "settings": settings,
+            "changeable": changeable,
+            "substitute": await self._async_has_substitute(node, cls, instance),
+        }
         summaries[key] = summary
         self._storage.async_schedule_save()
         return summary
@@ -591,13 +618,23 @@ class Catalog:
                 value = row.values[point.list_value]
             elif point.counter_row is not None and point.counter_row < len(counters):
                 value = counters[point.counter_row]
-            points.append(
-                {
-                    "point": point.key,
-                    "value": value,
-                    "changeable": summary["changeable"].get(point.key, False),
+            data = {
+                "point": point.key,
+                "value": value,
+                "changeable": summary["changeable"].get(point.key, False),
+            }
+            if cls.substitute_setting is not None:
+                data["on_error"] = {
+                    "modes": [
+                        mode
+                        for mode in ON_ERROR_MODES
+                        if mode != ON_ERROR_SUBSTITUTE or summary["substitute"]
+                    ],
+                    "default": (
+                        ON_ERROR_SUBSTITUTE if summary["substitute"] else ON_ERROR_UNAVAILABLE
+                    ),
                 }
-            )
+            points.append(data)
         return {
             "instance": instance,
             "name": row.name,

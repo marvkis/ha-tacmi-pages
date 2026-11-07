@@ -55,6 +55,8 @@ export interface Point {
   changeable: boolean;
   /** An action that a page offers as a button, it has no value. */
   action?: boolean;
+  /** A bus input: what its entity can do on an error, and what is proposed. */
+  on_error?: { modes: OnError[]; default: OnError };
 }
 
 export interface SettingRow {
@@ -95,6 +97,8 @@ export interface Details {
   points: Point[];
 }
 
+export type OnError = "unavailable" | "substitute" | "status";
+
 export interface PageObject {
   node: number;
   object_class: string;
@@ -102,6 +106,7 @@ export interface PageObject {
   point: string;
   description: string;
   writable: boolean;
+  on_error?: OnError;
 }
 
 export interface Draft {

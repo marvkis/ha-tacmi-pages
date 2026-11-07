@@ -18,6 +18,7 @@ import {
   type DeviceNode,
   type Hass,
   type Level,
+  type OnError,
   type Page,
   type PageObject,
   type Point,
@@ -49,6 +50,7 @@ interface Row {
   hint?: string;
   /** An action: exporting it asks first, like the menu of the controller when pressing it. */
   action?: boolean;
+  onError?: { modes: OnError[]; default: OnError };
 }
 
 /** Summary and current values of an object, and its links to API pages. */
@@ -162,8 +164,14 @@ export class ObjectDetails extends LitElement {
       value: point.value,
       emptyHint: point.action ? undefined : this._t("details.no_value"),
       action: point.action,
+      onError: point.on_error,
       objects: point.point
-        ? [this._newObject(point.point, description)]
+        ? [
+            {
+              ...this._newObject(point.point, description),
+              ...(point.on_error ? { on_error: point.on_error.default } : {}),
+            },
+          ]
         : [],
       changeable: point.changeable,
     };
@@ -288,6 +296,38 @@ export class ObjectDetails extends LitElement {
     }
   }
 
+  private _renderOnError(page: Page, row: Row, linked: PageObject) {
+    const t = this._t;
+    if (!row.onError) {
+      return nothing;
+    }
+    const current = linked.on_error ?? "unavailable";
+    // a mode set earlier stays selectable, even if the setting on the controller changed since
+    const modes = row.onError.modes.includes(current)
+      ? row.onError.modes
+      : [...row.onError.modes, current];
+    return html`<select
+      class="on-error small"
+      title=${t("on_error.label")}
+      aria-label=${t("on_error.label")}
+      @change=${(event: Event) => {
+        const onError = (event.target as HTMLSelectElement).value as OnError;
+        void this._edit(page, (objects) =>
+          objects.map((obj) =>
+            sameObject(obj, row.objects[0]) ? { ...obj, on_error: onError } : obj,
+          ),
+        );
+      }}
+    >
+      ${modes.map(
+        (mode) =>
+          html`<option value=${mode} ?selected=${mode === current}>
+            ${t(`on_error.${mode}`)}
+          </option>`,
+      )}
+    </select>`;
+  }
+
   private _renderName(page: Page, row: Row, name: string) {
     const t = this._t;
     const key = `${page.id}/${row.id}`;
@@ -374,6 +414,7 @@ export class ObjectDetails extends LitElement {
       ${row.objects.length === 1
         ? this._renderName(page, row, linked[0].description)
         : html`<span class="spacer"></span>`}
+      ${this._renderOnError(page, row, linked[0])}
       ${row.changeable
         ? html`<label class="check small" title=${t("details.writable_hint")}>
             <input
@@ -634,6 +675,11 @@ export class ObjectDetails extends LitElement {
       }
       .error-value {
         color: var(--error-color);
+      }
+      .link select.on-error {
+        min-height: 24px;
+        padding: 2px 4px;
+        font-size: 0.75rem;
       }
       .tabs {
         display: flex;
