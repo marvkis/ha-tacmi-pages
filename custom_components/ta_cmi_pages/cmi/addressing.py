@@ -10,8 +10,10 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
-# the code the C.M.I. menus use for all x2 devices; a table of the real per-device codes is
-# not known, and this one needs none
+# Device type in a page address. The C.M.I. menus use 87 for every x2 device, and the addresses of
+# the panel come from those menus. The real codes (DEVICE line of a .dat file) are known for a few
+# devices only: UVR16x2 87, RSM610 88, CAN-MTx2 8C, UVR610 91. On the UVR610, 87 and 91 give the
+# same values, so 87 needs no table and works for a device not in it.
 DEVICE_TYPE_CODE = "87"
 
 # what the entity of a bus input does while the controller reports an error for it

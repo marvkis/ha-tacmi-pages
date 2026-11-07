@@ -187,7 +187,9 @@ component symlinked in, plus a fake C.M.I. See `../ha-dev/README.md`. Restart HA
 - Only read access and a single value change have been verified against a real C.M.I. test instance;
   the rest is based on the Java sources and the fake C.M.I. in `../ha-dev`.
 - The panel was verified on a real C.M.I. with one UVR610 only: tree, details, login, publish, republish and delete.
-  Other x2 devices are untested. Whether the version page changes with every relevant reconfiguration is unverified.
+  Other x2 devices are untested. Pages use device type `87` (`cmi.addressing.DEVICE_TYPE_CODE`) for every device, as the
+  C.M.I. menus do; that it works with the real code `91` as well is verified on the UVR610 only. The real codes of
+  UVR16x2 (`87`), RSM610 (`88`) and CAN-MTx2 (`8C`) are known from their `.dat` files. Whether the version page changes with every relevant reconfiguration is unverified.
 - The bus objects are confirmed on the test controller, except the value of a CAN analog input (`2250`): without a partner
   on the bus it renders empty. It is confirmed by a page of a real system.
 - Changing a day and a time of a time program through their entities was verified on a real C.M.I.
