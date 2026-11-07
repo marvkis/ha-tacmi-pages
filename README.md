@@ -196,6 +196,18 @@ This integration only implements the API page feature. It deliberately does **no
 
 The integrations use different domains (`ta_cmi_pages`, `ta_cmi`, `ta_coe`) and can be installed side by side.
 
+## Security
+
+- **Panel for administrators only:** the sidebar panel and all of its commands (device tree, values, passwords, generating and
+  deleting pages) are refused for users who are not administrators of Home Assistant.
+- **Changeable entities are for every user:** Home Assistant has no permissions per entity. Every user who can log in can change
+  a value marked **Changeable** and press an exported action. Only export as changeable what every user may change.
+- **No encryption towards the C.M.I.:** the C.M.I. only speaks HTTP, so its user name and password and the Fachmann/Experte
+  passwords go over the network unencrypted. Keep the C.M.I. and Home Assistant in a network you trust (e.g. a separate VLAN).
+- **Passwords are stored in plain text** in Home Assistant's `.storage` folder, as by every integration, and therefore in its
+  backups. Encrypt backups that leave the machine.
+- Give Home Assistant a C.M.I. user of its own, so that its access can be changed or revoked without touching other users.
+
 ## Troubleshooting
 
 So far the integration has only been tested against a single C.M.I. test instance. If a page is not

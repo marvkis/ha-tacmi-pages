@@ -2,6 +2,7 @@ import { LitElement, css, html, nothing } from "lit";
 import { property, state } from "lit/decorators.js";
 
 import {
+  MAX_TEXT_LENGTH,
   sameObject,
   workingCopy,
   type Cmi,
@@ -180,6 +181,7 @@ export class PagesView extends LitElement {
         <input
           class="grow"
           type="text"
+          maxlength=${MAX_TEXT_LENGTH}
           aria-label=${t("pages.description")}
           .value=${obj.description}
           @change=${(event: Event) =>
@@ -208,6 +210,7 @@ export class PagesView extends LitElement {
           <span class="muted small">${t("pages.title")}</span>
           <input
             type="text"
+            maxlength=${MAX_TEXT_LENGTH}
             .value=${draft.title}
             @change=${(event: Event) =>
               this._save(entryId, page, () => ({

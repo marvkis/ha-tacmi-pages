@@ -73,6 +73,10 @@ tests/
   2. The integration (top level) imports `panel/` only in `__init__.py` (registration, commands, cleanup).
   3. `panel/` uses `cmi/`, `const.py` and `coordinator.py` (the client of the entry), nothing else.
   A constant of the C.M.I. itself goes into `cmi/const.py`, one of Home Assistant's side into `const.py`.
+- Security: the panel is registered with `require_admin=True` and every websocket command carries
+  `@websocket_api.require_admin` (`_entry_command` adds it). `test_non_admin_is_refused` sends every registered command as a
+  non-admin; a new command needs an entry in its `_COMMAND_SAMPLES`. Texts and lists the panel stores have length limits
+  (`const.MAX_*`, the same values as `maxlength` in `frontend/src/api.ts`). Passwords are never sent back to the frontend.
 - All network I/O is async and goes through `CmiClient` using Home Assistant's shared aiohttp session.
   Never block the event loop (no `requests`, no `time.sleep`, no sync file I/O).
 - Entities never talk to the client directly; they read from `CmiCoordinator.data` and write through
@@ -148,7 +152,8 @@ component symlinked in, plus a fake C.M.I. See `../ha-dev/README.md`. Restart HA
 ## README conventions
 
 - English only. Section order: title + badges, intro, Features, Requirements, Installation, Configuration,
-  Generating API pages with the panel, Preparing the API page, Supported objects, Scope, Troubleshooting, Development, License, Disclaimer.
+  Generating API pages with the panel, Preparing the API page, Supported objects, Scope, Security, Troubleshooting, Development,
+  License, Disclaimer.
 - The AI-assistance disclaimer stays the last section.
 - The integration is not in the default HACS/Marketplace catalog yet (manual "custom repository" install
   guide). Once it is listed: add the "Open your Home Assistant instance" badge

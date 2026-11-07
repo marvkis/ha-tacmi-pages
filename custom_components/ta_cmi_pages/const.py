@@ -26,6 +26,13 @@ DEFAULT_SCAN_INTERVAL = 10  # seconds
 MIN_SCAN_INTERVAL = 1
 MAX_SCAN_INTERVAL = 300
 
+# Limits of what the panel may store, so a request cannot fill the store. The frontend has the same
+# values as maxlength of its fields.
+MAX_TITLE_LENGTH = 100
+MAX_DESCRIPTION_LENGTH = 100
+MAX_PAGE_OBJECTS = 500
+MAX_PASSWORD_LENGTH = 64
+
 # how long to wait before asking the C.M.I. again for the form of an object
 # whose changerx2 page could not be loaded / parsed
 CHANGER_RETRY_INTERVAL = 600  # seconds

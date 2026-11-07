@@ -19,7 +19,11 @@ from ..const import (
     CONF_USE_HELPER_PAGE,
     DEFAULT_USE_HELPER_PAGE,
     DOMAIN,
+    MAX_DESCRIPTION_LENGTH,
+    MAX_PAGE_OBJECTS,
+    MAX_PASSWORD_LENGTH,
     MAX_SCAN_INTERVAL,
+    MAX_TITLE_LENGTH,
     MIN_SCAN_INTERVAL,
 )
 from .catalog import (
@@ -196,7 +200,7 @@ async def _ws_refresh(hass: HomeAssistant, data: PanelData, msg: dict[str, Any])
     {
         vol.Required("node"): int,
         vol.Required("level"): vol.In(list(LEVEL_CODES)),
-        vol.Required("password"): vol.Any(str, None),
+        vol.Required("password"): vol.Any(vol.All(str, vol.Length(max=MAX_PASSWORD_LENGTH)), None),
     },
 )
 async def _ws_set_credentials(hass: HomeAssistant, data: PanelData, msg: dict[str, Any]) -> Any:
@@ -212,11 +216,23 @@ async def _ws_list_pages(hass: HomeAssistant, data: PanelData, msg: dict[str, An
     "save_draft",
     {
         vol.Optional("page"): vol.Any(str, None),
-        vol.Required("title"): str,
+        vol.Required("title"): vol.All(str, vol.Length(max=MAX_TITLE_LENGTH)),
         vol.Required("scan_interval"): vol.All(
             int, vol.Range(min=MIN_SCAN_INTERVAL, max=MAX_SCAN_INTERVAL)
         ),
-        vol.Required("objects"): [dict],
+        vol.Required("objects"): vol.All(
+            [
+                vol.Schema(
+                    {
+                        vol.Optional("description"): vol.Any(
+                            None, vol.All(str, vol.Length(max=MAX_DESCRIPTION_LENGTH))
+                        )
+                    },
+                    extra=vol.ALLOW_EXTRA,
+                )
+            ],
+            vol.Length(max=MAX_PAGE_OBJECTS),
+        ),
     },
 )
 async def _ws_save_draft(hass: HomeAssistant, data: PanelData, msg: dict[str, Any]) -> Any:

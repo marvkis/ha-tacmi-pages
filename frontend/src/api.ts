@@ -140,6 +140,10 @@ export interface ApiError {
 
 const DOMAIN = "ta_cmi_pages";
 
+// the limits of the server (const.py): longer texts are refused
+export const MAX_TEXT_LENGTH = 100;
+export const MAX_PASSWORD_LENGTH = 64;
+
 function call<T>(
   hass: Hass,
   command: string,

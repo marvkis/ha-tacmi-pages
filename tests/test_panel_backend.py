@@ -5,10 +5,11 @@ from __future__ import annotations
 import logging
 import re
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 import aiohttp
 import pytest
+from homeassistant.components import websocket_api
 from homeassistant.config_entries import ConfigEntryState, ConfigSubentryData
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
@@ -21,6 +22,7 @@ from pytest_homeassistant_custom_component.test_util.aiohttp import (
 )
 
 from custom_components.ta_cmi_pages.const import DOMAIN, MAX_PAGE_ID
+from custom_components.ta_cmi_pages.panel.registration import async_register_panel
 
 BASE = "http://cmi.local"
 
@@ -1316,15 +1318,130 @@ async def test_publishing_repairs_an_entry_waiting_for_its_page(
     assert entry.state is ConfigEntryState.LOADED
 
 
+# A valid message of every command of the panel. A new command must be added here, so that the test
+# below proves it is refused for users who are not admins.
+_COMMAND_SAMPLES: dict[str, dict[str, Any]] = {
+    "list_cmis": {},
+    "get_nodes": {"entry_id": None},
+    "get_groups": {"entry_id": None, "node": 10},
+    "get_objects": {"entry_id": None, "node": 10, "group": "input"},
+    "get_details": {"entry_id": None, "node": 10, "group": "input", "instance": 1},
+    "get_function_types": {"entry_id": None, "node": 10},
+    "get_function_links": {"entry_id": None, "node": 10, "instance": 1},
+    "get_function_type": {"entry_id": None, "node": 10, "instance": 1},
+    "refresh": {"entry_id": None, "node": 10},
+    "set_credentials": {"entry_id": None, "node": 10, "level": "experte", "password": None},
+    "list_pages": {"entry_id": None},
+    "save_draft": {"entry_id": None, "title": "Page", "scan_interval": 10, "objects": []},
+    "discard_draft": {"entry_id": None, "page": "draft"},
+    "publish_page": {"entry_id": None, "page": "draft"},
+    "delete_page": {"entry_id": None, "page": "draft"},
+}
+
+
 async def test_non_admin_is_refused(
-    hass: HomeAssistant, entry: MockConfigEntry, hass_ws_client: Any, hass_admin_user: Any
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    fake_cmi: FakeCmi,
+    aioclient_mock: AiohttpClientMocker,
+    hass_ws_client: Any,
+    hass_admin_user: Any,
 ) -> None:
+    """Every command of the panel, also one added later, is for admins only."""
+    registered = {
+        command.removeprefix(f"{DOMAIN}/")
+        for command in hass.data[websocket_api.DOMAIN]
+        if command.startswith(f"{DOMAIN}/")
+    }
+    assert registered == set(_COMMAND_SAMPLES)
     hass_admin_user.groups = []
     client = await hass_ws_client(hass)
-    await client.send_json({"id": 1, "type": f"{DOMAIN}/list_cmis"})
-    assert (await client.receive_json())["error"]["code"] == "unauthorized"
-    await client.send_json({"id": 2, "type": f"{DOMAIN}/get_nodes", "entry_id": entry.entry_id})
-    assert (await client.receive_json())["error"]["code"] == "unauthorized"
+    calls = len(aioclient_mock.mock_calls)
+    for number, (command, sample) in enumerate(_COMMAND_SAMPLES.items(), start=1):
+        message = {
+            key: entry.entry_id if key == "entry_id" else value for key, value in sample.items()
+        }
+        await client.send_json({"id": number, "type": f"{DOMAIN}/{command}", **message})
+        assert (await client.receive_json())["error"]["code"] == "unauthorized", command
+    # nothing reached the C.M.I.
+    assert len(aioclient_mock.mock_calls) == calls
+
+
+async def test_admin_passes_the_samples(ws: Any) -> None:
+    """The samples are valid messages: an admin gets past the schema with each of them."""
+    for command, sample in _COMMAND_SAMPLES.items():
+        if command == "list_cmis":
+            continue
+        response = await ws(
+            command, **{key: value for key, value in sample.items() if key != "entry_id"}
+        )
+        assert response.get("error", {}).get("code") != "invalid_format", (command, response)
+
+
+async def test_panel_is_for_admins_only(hass: HomeAssistant) -> None:
+    """The sidebar panel is registered for admins only."""
+    hass.config.components.add("frontend")
+    with (
+        patch.object(hass, "http", create=True) as http,
+        patch(
+            "homeassistant.components.panel_custom.async_register_panel", return_value=None
+        ) as register,
+    ):
+        http.async_register_static_paths = AsyncMock()
+        await async_register_panel(hass)
+    assert register.call_args.kwargs["require_admin"] is True
+
+
+@pytest.mark.parametrize(
+    ("command", "message"),
+    [
+        ("save_draft", {"title": "x" * 101, "scan_interval": 10, "objects": []}),
+        (
+            "save_draft",
+            {
+                "title": "Page",
+                "scan_interval": 10,
+                "objects": [{"node": 10, "object_class": "input", "instance": 1, "point": "value"}]
+                * 501,
+            },
+        ),
+        (
+            "save_draft",
+            {
+                "title": "Page",
+                "scan_interval": 10,
+                "objects": [
+                    {
+                        "node": 10,
+                        "object_class": "input",
+                        "instance": 1,
+                        "point": "value",
+                        "description": "x" * 101,
+                    }
+                ],
+            },
+        ),
+        ("set_credentials", {"node": 10, "level": "experte", "password": "1" * 65}),
+    ],
+    ids=["title", "objects", "description", "password"],
+)
+async def test_limits(ws: Any, fake_cmi: FakeCmi, command: str, message: dict[str, Any]) -> None:
+    """Too long texts or too many objects are refused before anything is stored or sent."""
+    response = await ws(command, **message)
+    assert response["error"]["code"] == "invalid_format"
+    pages = (await ws("list_pages"))["result"]
+    assert all(page.get("draft") is None for page in pages)
+
+
+async def test_limits_allow_the_maximum(ws: Any) -> None:
+    obj = {"node": 10, "object_class": "input", "instance": 1, "point": "value"}
+    response = await ws(
+        "save_draft",
+        title="x" * 100,
+        scan_interval=10,
+        objects=[{**obj, "description": "y" * 100}],
+    )
+    assert "result" in response, response
 
 
 async def test_list_cmis(hass: HomeAssistant, entry: MockConfigEntry, hass_ws_client: Any) -> None:

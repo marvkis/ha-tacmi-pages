@@ -9,6 +9,8 @@ import {
 import { property, state } from "lit/decorators.js";
 
 import {
+  MAX_PASSWORD_LENGTH,
+  MAX_TEXT_LENGTH,
   getDetails,
   refreshNode,
   sameObject,
@@ -344,6 +346,7 @@ export class ObjectDetails extends LitElement {
     return html`<input
       class="name-input"
       type="text"
+      maxlength=${MAX_TEXT_LENGTH}
       aria-label=${t("details.edit_name", { name })}
       .value=${this._editName}
       @input=${(event: Event) => {
@@ -490,6 +493,7 @@ export class ObjectDetails extends LitElement {
           <input
             class="grow"
             type="text"
+            maxlength=${MAX_TEXT_LENGTH}
             aria-label=${t("details.new_page_name")}
             placeholder=${t("details.new_page_name")}
             .value=${this._newPageName}
@@ -901,6 +905,7 @@ export class NodeDetails extends LitElement {
           id=${level}
           type="password"
           autocomplete="off"
+          maxlength=${MAX_PASSWORD_LENGTH}
           .value=${password}
           @input=${(event: Event) => {
             this._passwords = {
