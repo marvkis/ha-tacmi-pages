@@ -117,7 +117,9 @@ python -m pytest                        # full suite
 ```
 
 - Add or update tests with every behaviour change; parser changes need a case in `test_parser.py`.
-- Frontend: `cd frontend && npm ci && npm run check && npm run build`. Commit the rebuilt bundle; CI compares it.
+- Frontend: `cd frontend && corepack enable && pnpm install --frozen-lockfile && pnpm check && pnpm build`.
+  pnpm comes through Corepack in the version of `packageManager`; Node 25+ needs `npm install -g corepack`. Commit the
+  rebuilt bundle; CI compares it. `pnpm-workspace.yaml` keeps a minimum release age and denies esbuild's install script.
 - Tests use synthetic HTML fixtures; do not commit real credentials, hostnames or IPs from a user's
   C.M.I.
 - Run the tests before committing and report failures honestly.

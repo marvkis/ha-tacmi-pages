@@ -231,9 +231,10 @@ in, because an installation has no build step; rebuild it with every change to t
 
 ```bash
 cd frontend
-npm ci
-npm run check   # types
-npm run build   # writes the bundle
+corepack enable        # pnpm in the version of package.json; Node 25+: npm install -g corepack first
+pnpm install --frozen-lockfile
+pnpm check             # types
+pnpm build             # writes the bundle
 ```
 
 ## License

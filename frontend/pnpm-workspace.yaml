@@ -1,0 +1,14 @@
+# Settings of pnpm, in the way the Home Assistant frontend has them.
+packages:
+  - "."
+
+# exact versions, as package.json pins them
+savePrefix: ""
+
+# Supply-chain protection: do not install a version younger than 3 days (in minutes).
+minimumReleaseAge: 4320
+
+# esbuild's install script only checks its binary, which pnpm already installs as an optional
+# dependency: the build works without it
+allowBuilds:
+  esbuild: false
