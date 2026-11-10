@@ -32,6 +32,7 @@ MAIN_MENU = (
     '<div class="menubutton" fadresse="0a045800"><div></div><span>Ausgänge</span></div>'
     '<div class="menubutton" fadresse="0a055800"><div></div><span>Funktionen</span></div>'
     '<div class="menubutton" fadresse="0a075800"><div></div><span>CAN-Bus</span></div>'
+    '<div class="menubutton" fadresse="0a135800"><div></div><span>CORA-Geräte</span></div>'
     '<div class="menubutton" fadresse="0a0e5800"><div></div><span>Systemwerte</span></div>'
     '<div class="menubutton" fadresse="0a0b5800"><div></div><span>Version</span></div>'
 )
@@ -58,6 +59,22 @@ FUNCTION_LIST = (
     '<div class="plus" fadresse="0a005c07"></div></div><div class="BOX BOX_FKT"><div class="bez">'
     '2: Heizkreis</div></div><div class="BOX BOX_FKT" fadresse="0a025c01"><div class="bez">'
     "Neue Funktion</div></div>"
+)
+# CORA device 1 as on the lab UVR610: only the first output names its address
+CORA_LIST = (
+    '<div class="HEADLINE">CORA-Geräte</div><div class="BOX BOX_FKT"><div class="bez">1: -----'
+    '</div><div class="plus" fadresse="0a805c06"></div></div>'
+)
+CORA_OUTPUTS = (
+    '<div id="INHALT"><div class="HEADLINE">-----</div><div class="VALUE">'
+    '<div class="VALUE_LINK L2" adresse="1804d000a87">Timeout</div><div class="VALUE_B">Yes</div>'
+    '</div><div class="VALUE"><div class="VALUE_LINK L0" fadresse="0a805c19">RAS Raumtemperatur'
+    '</div><div class="VALUE_B">21.5 °C</div></div></div>'
+)
+CORA_INPUTS = (
+    '<div id="INHALT"><div class="HEADLINE">-----</div><div class="VALUE">'
+    '<div class="VALUE_LINK L0" fadresse="0a805c2c">Außentemperatur</div><div class="VALUE_B">3'
+    "</div></div></div>"
 )
 FUNCTION_OUTPUTS = (
     '<div id="INHALT"><div class="HEADLINE">-----</div>'
@@ -167,6 +184,7 @@ class FakeCmi:
             "2414": "25.0 °C",
             "2250": "7.5 °C",
             "2D01": "60.0 °C",
+            "2D0B": "21.5 °C",
             "2B05": "ON",
             "2490": "OFF",
             "2811": "Normal",
@@ -214,6 +232,8 @@ class FakeCmi:
             "0ac45800": SYSTEM_GENERAL,
             "0ac55800": SYSTEM_GENERAL,
             "0a005c07": FUNCTION_OUTPUTS,
+            "0a135800": CORA_LIST,
+            "0a805c07": CORA_OUTPUTS,
             "0a075800": CAN_MENU,
             "0a205800": CAN_INPUTS,
             "0a225800": CAN_OUTPUTS,
@@ -223,6 +243,8 @@ class FakeCmi:
         logged_in = cookie == "canremote10=20A75EFAA"
         if code == "0a005805":
             return self._response(url, SETTINGS if logged_in else LOGIN)
+        if code == "0a805c03":
+            return self._response(url, CORA_INPUTS if logged_in else LOGIN)
         if code == "0a005c03":
             return self._response(url, FUNCTION_INPUTS if logged_in else LOGIN)
         if code == "0a005c05":
@@ -254,6 +276,8 @@ class FakeCmi:
                 '<input type="hidden" id="changeadr" name="changeadrx2" value="1">'
                 '<input id="changeto" type="number" name="changetox2" min="0" value="15.0">'
             )
+        elif address[1:7] == "802800":
+            text = _select("RAS-CT4")
         elif address[3:7] == "2800":
             self.type_reads += 1
             text = _select("Mischerregelung")
@@ -425,6 +449,7 @@ async def test_tree_shows_devices_groups_and_used_objects(ws: Any) -> None:
         ("fixed_value", "Fixwerte", True, False),
         ("output", "Ausgänge", True, False),
         ("function", "Funktionen", True, False),
+        ("cora", "CORA-Geräte", True, False),
         ("can_bus", "CAN-Bus", True, True),
         ("system", "Systemwerte", True, True),
     ]
@@ -966,6 +991,58 @@ async def test_function_values_can_be_published(hass: HomeAssistant, ws: Any) ->
     registry = er.async_get(hass)
     assert registry.async_get_entity_id("sensor", DOMAIN, f"{result['id']}_n10_fn1_o1")
     assert registry.async_get_entity_id("binary_sensor", DOMAIN, f"{result['id']}_n10_fn1_i1")
+
+
+async def test_cora_device_is_named_by_its_type(ws: Any) -> None:
+    objects = (await ws("get_objects", node=10, group="cora"))["result"]
+    assert [(o["instance"], o["name"], o["unnamed"]) for o in objects] == [(1, "-----", True)]
+    assert (await ws("get_function_type", node=10, instance=1, group="cora"))["result"] == "RAS-CT4"
+    # the functions keep their own types
+    assert (await ws("get_function_type", node=10, instance=1))["result"] == "Mischerregelung"
+
+
+async def test_cora_outputs_can_be_published(
+    hass: HomeAssistant, ws: Any, fake_cmi: FakeCmi
+) -> None:
+    details = (await ws("get_details", node=10, group="cora", instance=1, section="outputs"))[
+        "result"
+    ]
+    assert details["name"] == "RAS-CT4"
+    assert [(p["point"], p["label"], p["value"]) for p in details["points"]] == [
+        ("o1", "Timeout", "Yes"),
+        ("o2", "RAS Raumtemperatur", "21.5 °C"),
+    ]
+    page = await _draft(
+        ws,
+        [
+            {
+                "node": 10,
+                "object_class": "cora",
+                "instance": 1,
+                "point": "o2",
+                "description": "Raum",
+            }
+        ],
+    )
+    result = (await ws("publish_page", page=page))["result"]
+    await hass.async_block_till_done()
+    assert result["warnings"] == []
+    # sub-index 80 for CORA device 1, and the value of output 2 ten fields after that of output 1
+    assert b"c o c 1802D0B0A87" in fake_cmi.files[f"{result['page_id']}.CGI"]
+    entity_id = er.async_get(hass).async_get_entity_id(
+        "sensor", DOMAIN, f"{result['id']}_n10_cora1_o2"
+    )
+    assert hass.states.get(entity_id).state == "21.5"
+
+
+async def test_cora_inputs_start_at_their_own_page(ws: Any) -> None:
+    response = await ws("get_details", node=10, group="cora", instance=1, section="inputs")
+    assert response["error"]["code"] == "login_required"
+    await ws("set_credentials", node=10, level="experte", password="128")
+    details = (await ws("get_details", node=10, group="cora", instance=1, section="inputs"))[
+        "result"
+    ]
+    assert [(p["point"], p["label"]) for p in details["points"]] == [("i1", "Außentemperatur")]
 
 
 async def test_details_of_unknown_object(ws: Any) -> None:

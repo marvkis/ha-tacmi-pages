@@ -329,7 +329,7 @@ export function pointLabel(
     return t("point.system_value", { number: point.slice(1) });
   }
   const functionPoint = /^([iopdat])(.+)$/.exec(point);
-  if (objectClass === "function" && functionPoint) {
+  if ((objectClass === "function" || objectClass === "cora") && functionPoint) {
     const kinds: Record<string, TextKey> = {
       i: "point.function_input",
       o: "point.function_output",

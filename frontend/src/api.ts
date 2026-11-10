@@ -183,8 +183,17 @@ export const getObjects = (
     cached,
   });
 
-export const getFunctionTypes = (hass: Hass, entry_id: string, node: number) =>
-  call<Record<string, string>>(hass, "get_function_types", { entry_id, node });
+export const getFunctionTypes = (
+  hass: Hass,
+  entry_id: string,
+  node: number,
+  group: string,
+) =>
+  call<Record<string, string>>(hass, "get_function_types", {
+    entry_id,
+    node,
+    group,
+  });
 
 export const getDetails = (
   hass: Hass,
@@ -209,11 +218,13 @@ export const getFunctionLinks = (
   entry_id: string,
   node: number,
   instance: number,
+  group: string,
 ) =>
   call<FunctionLink[]>(hass, "get_function_links", {
     entry_id,
     node,
     instance,
+    group,
   });
 
 export const getFunctionType = (
@@ -221,8 +232,14 @@ export const getFunctionType = (
   entry_id: string,
   node: number,
   instance: number,
+  group: string,
 ) =>
-  call<string | null>(hass, "get_function_type", { entry_id, node, instance });
+  call<string | null>(hass, "get_function_type", {
+    entry_id,
+    node,
+    instance,
+    group,
+  });
 
 export const refreshNode = (hass: Hass, entry_id: string, node: number) =>
   call<null>(hass, "refresh", { entry_id, node });

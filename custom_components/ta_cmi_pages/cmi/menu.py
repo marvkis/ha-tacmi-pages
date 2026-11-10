@@ -408,10 +408,22 @@ def _item_index(item: _RowItem) -> int | None:
     return int(item.address[3:7], 16) if item.address and len(item.address) == 11 else None
 
 
-def _function_row(section: str, row: _ValueRow) -> FunctionValue | None:
+def _output_point(item: _RowItem, first_output_page: int | None) -> str | None:
+    """Return the output of a row by its address, or by the page of its own it links to."""
+    index = _item_index(item)
+    if index is not None:
+        return function_output_point(index)
+    if first_output_page is None or not item.target:
+        return None
+    number = int(item.target[4:], 16) - first_output_page + 1
+    return f"o{number}" if 2 <= number <= 0x33 else None
+
+
+def _function_row(
+    section: str, row: _ValueRow, first_output_page: int | None = None
+) -> FunctionValue | None:
     if section == "outputs" and len(row.items) >= 2:
-        index = _item_index(row.items[0])
-        point = function_output_point(index) if index is not None else None
+        point = _output_point(row.items[0], first_output_page)
         return FunctionValue(point, row.items[0].value, row.items[1].value)
     if section != "parameters" or not row.items:
         return None
@@ -422,7 +434,9 @@ def _function_row(section: str, row: _ValueRow) -> FunctionValue | None:
     return FunctionValue(point, label, cell.value, row.section)
 
 
-def _function_input_rows(rows: list[_ValueRow]) -> list[FunctionValue]:
+def _function_input_rows(
+    rows: list[_ValueRow], first_page: int = FUNCTION_INPUT_PAGE
+) -> list[FunctionValue]:
     """Parse the rows of the inputs, which are numbered by the pages they link to.
 
     The order is not always the numbering. A row without a link follows the one before it,
@@ -434,29 +448,35 @@ def _function_input_rows(rows: list[_ValueRow]) -> list[FunctionValue]:
         if len(row.items) < 2:
             continue
         target = row.items[0].target
-        number = int(target[4:], 16) - FUNCTION_INPUT_PAGE if target else number + 1
-        point = function_input_point(FUNCTION_INPUT_PAGE + number)
+        number = int(target[4:], 16) - first_page if target else number + 1
+        point = function_input_point(first_page + number, first_page)
         values.append(FunctionValue(point, row.items[0].value, row.items[1].value))
     return values
 
 
 def parse_function_page(
-    html: str, section: str, *, fallback_label: str = ""
+    html: str,
+    section: str,
+    *,
+    fallback_label: str = "",
+    input_page: int = FUNCTION_INPUT_PAGE,
+    first_output_page: int | None = None,
 ) -> list[FunctionValue]:
     """Parse the page of a section of a function; a row in an unknown form is left out.
 
     A row without a label continues the row before it, or has ``fallback_label`` at the start.
+    ``input_page`` and ``first_output_page`` come from the class, see ``ObjectClass``.
     """
     parser = _ValueRowParser()
     parser.feed(html)
     parser.close()
     if section == "inputs":
-        return [value for value in _function_input_rows(parser.rows) if value.label]
+        return [value for value in _function_input_rows(parser.rows, input_page) if value.label]
     kind = "parameters" if section.startswith(FUNCTION_SUB_PREFIX) else section
     values: list[FunctionValue] = []
     previous_label = fallback_label
     for row in parser.rows:
-        value = _function_row(kind, row)
+        value = _function_row(kind, row, first_output_page)
         if value is None:
             continue
         label = value.label or previous_label

@@ -14,7 +14,7 @@ It is not affiliated with or endorsed by Technische Alternative.
 ## Features
 
 - A panel in the sidebar shows your C.M.I.s and their CAN devices and generates API pages from the values you
-  select, no TA-Designer needed: inputs, outputs, fixed values, functions and the CAN, DL and Modbus lists.
+  select, no TA-Designer needed: inputs, outputs, fixed values, functions, CORA devices and the CAN, DL and Modbus lists.
 - Creates an entity for every object of an API page automatically, with the type derived from the value
   (sensor, binary sensor, number, select, switch, time).
 - Writes changeable values back to the C.M.I.
@@ -96,8 +96,8 @@ time, so several pages do not overload it.
 Open **TA C.M.I. Pages** in the sidebar (administrators only).
 
 1. Under **Devices**, open a C.M.I., a device (CAN ID, type, version, serial number), then a menu entry: inputs,
-   fixed values, outputs, functions, or the input and output lists of the CAN, DL and Modbus buses. A function has its
-   inputs, parameters and outputs as a further level.
+   fixed values, outputs, functions, CORA devices, or the input and output lists of the CAN, DL and Modbus buses. A function
+   has its inputs, parameters and outputs as a further level, and so has a CORA device (radio sensor or room unit).
 2. Select an object to see its summary and current values. Use the export icon on a value and choose an API page or
    create a new one; repeat this to put the value on further pages, and use **−** to take it off a page again. A value
    on a page is read-only in Home Assistant until you tick **Changeable** next to it.
@@ -130,6 +130,9 @@ Good to know:
   has one set; only offered then) or **Value + status** (a separate problem entity beside the value). All but the substitute
   value need the lists of the device menu, read once a minute only for such inputs. So an error shows up to a minute late, on top
   of the timeout on the controller.
+- **CORA devices** work like functions: a device without a designation is named by its type (e.g. RAS-CT4), and its outputs,
+  such as room temperature, humidity or CO2, can be exported. Checked on a controller with one device of each type, none of
+  them connected, so only the units were compared, not the values.
 - **System values** (general, time, date, sun) can be exported as well. The messages of a controller are among the general ones.
 - The **actions** of a function, such as starting a timer, can be exported as buttons. The panel asks before exporting one, and
   a press in Home Assistant then carries it out **without asking again**, including those that cannot be undone, such as deleting

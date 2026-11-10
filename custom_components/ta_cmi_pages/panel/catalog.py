@@ -20,6 +20,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.storage import Store
 
 from ..cmi.addressing import (
+    FUNCTION_CLASS,
     FUNCTION_GENERAL_PAGE,
     FUNCTION_SECTION_PAGES,
     FUNCTION_SUB_PREFIX,
@@ -42,6 +43,7 @@ from ..cmi.addressing import (
 )
 from ..cmi.api import CmiClient, CmiError
 from ..cmi.menu import (
+    FunctionValue,
     ListRow,
     Schedule,
     has_device_menu,
@@ -301,7 +303,7 @@ class Catalog:
         if cached:
             return cache.get(class_key)
         if cls.has_dynamic_points:
-            return await self._async_function_rows(node)
+            return await self._async_function_rows(node, cls)
         rows = await self._async_read_list(node, cls)
         objects = [
             {
@@ -318,12 +320,11 @@ class Catalog:
         self._storage.async_schedule_save()
         return objects
 
-    async def _async_function_rows(self, node: int) -> list[dict[str, Any]]:
-        """Return the functions; the list shows no values, so it is kept until refreshed."""
+    async def _async_function_rows(self, node: int, cls: ObjectClass) -> list[dict[str, Any]]:
+        """Return the functions or CORA devices; the list shows no values, so it is kept."""
         cache = self._node_cache(node).setdefault("objects", {})
-        stored = cache.get("function")
+        stored = cache.get(cls.key)
         if stored is None:
-            cls = OBJECT_CLASSES["function"]
             rows = await self._async_read_list(node, cls)
             stored = [
                 {
@@ -336,80 +337,101 @@ class Catalog:
                 for row in rows
                 if row.number is not None
             ]
-            cache["function"] = stored
+            cache[cls.key] = stored
             self._storage.async_schedule_save()
-        types = self._node_cache(node).get("function_types", {})
+        types = self._node_cache(node).get(_cache_name(cls, "function_types"), {})
         return [{**row, "function_type": types.get(str(row["instance"]))} for row in stored]
 
-    def _cached_function_type(self, node: int, instance: int) -> str | None:
-        return self._node_cache(node).get("function_types", {}).get(str(instance))
+    def _cached_function_type(self, node: int, cls: ObjectClass, instance: int) -> str | None:
+        return self._node_cache(node).get(_cache_name(cls, "function_types"), {}).get(str(instance))
 
-    def _store_function_type(self, node: int, instance: int, function_type: str) -> None:
-        self._node_cache(node).setdefault("function_types", {})[str(instance)] = function_type
+    def _store_function_type(
+        self, node: int, cls: ObjectClass, instance: int, function_type: str
+    ) -> None:
+        types = self._node_cache(node).setdefault(_cache_name(cls, "function_types"), {})
+        types[str(instance)] = function_type
         self._storage.async_schedule_save()
 
-    async def async_get_function_type(self, node: int, instance: int) -> str | None:
-        """Return the type of a function, which is kept as it is slow to read."""
-        cached = self._cached_function_type(node, instance)
+    async def async_get_function_type(
+        self, node: int, instance: int, class_key: str = FUNCTION_CLASS
+    ) -> str | None:
+        """Return the type of a function or CORA device, which is kept as it is slow to read."""
+        cls = _class_with_pages(class_key)
+        cached = self._cached_function_type(node, cls, instance)
         if cached is not None:
             return cached
-        function_type = await self._async_read_function_type(node, instance)
+        function_type = await self._async_read_function_type(node, cls, instance)
         if function_type is not None:
-            self._store_function_type(node, instance, function_type)
+            self._store_function_type(node, cls, instance, function_type)
         return function_type
 
-    async def _async_read_function_type(self, node: int, instance: int) -> str | None:
+    async def _async_read_function_type(
+        self, node: int, cls: ObjectClass, instance: int
+    ) -> str | None:
         """Read a type from the general page if a password allows it, a few times faster."""
+        sub_index = instance + cls.instance_offset
         if self._level(node) > 0:
             try:
                 rows = parse_detail_page(
                     await self._async_menu_page(
-                        node, page_code(node, instance - 1, FUNCTION_GENERAL_PAGE)
+                        node, page_code(node, sub_index - 1, FUNCTION_GENERAL_PAGE)
                     )
                 )
             except CmiLoginRequired:
-                _LOGGER.debug("No access to the general page of function %s", instance)
+                _LOGGER.debug("No access to the general page of %s %s", cls.key, instance)
             else:
                 if rows:
                     return rows[0].value
-        return await self._async_changer_current(node, instance, FUNCTION_TYPE_INDEX)
+        return await self._async_changer_current(node, sub_index, FUNCTION_TYPE_INDEX)
 
     async def async_load_function_types(
         self,
         node: int,
         read_values: Callable[[Mapping[str, str]], Awaitable[dict[str, str]]] | None,
+        class_key: str = FUNCTION_CLASS,
     ) -> dict[str, str]:
         """Read the types of all functions at once if allowed; return all that are known."""
-        rows = await self._async_function_rows(node)
+        cls = _class_with_pages(class_key)
+        rows = await self._async_function_rows(node, cls)
         missing = [row["instance"] for row in rows if not row["function_type"]]
         if missing and read_values is not None:
             addresses = {
-                f"f{instance}": page_address(node, instance, FUNCTION_TYPE_INDEX)
+                f"f{instance}": page_address(
+                    node, instance + cls.instance_offset, FUNCTION_TYPE_INDEX
+                )
                 for instance in missing
             }
             try:
                 values = await read_values(addresses)
             except CmiError as err:
-                _LOGGER.debug("Reading function types through a helper page failed: %s", err)
+                _LOGGER.debug("Reading types through a helper page failed: %s", err)
             else:
                 for name, value in values.items():
-                    self._store_function_type(node, int(name[1:]), value)
-        return dict(self._node_cache(node).get("function_types", {}))
+                    self._store_function_type(node, cls, int(name[1:]), value)
+        return dict(self._node_cache(node).get(_cache_name(cls, "function_types"), {}))
 
-    async def async_get_function_links(self, node: int, instance: int) -> list[dict[str, str]]:
+    async def async_get_function_links(
+        self, node: int, instance: int, class_key: str = FUNCTION_CLASS
+    ) -> list[dict[str, str]]:
         """Return the further pages of the parameters of a function, from the cache if possible."""
-        cache = self._node_cache(node).setdefault("function_links", {})
+        cls = _class_with_pages(class_key)
+        cache = self._node_cache(node).setdefault(_cache_name(cls, "function_links"), {})
         links = cache.get(str(instance))
         # entries of an earlier version do not list their values yet
         if links is None or any("points" not in link for link in links):
             html = await self._async_menu_page(
-                node, page_code(node, instance - 1, FUNCTION_SECTION_PAGES["parameters"])
+                node,
+                page_code(
+                    node,
+                    instance + cls.instance_offset - 1,
+                    FUNCTION_SECTION_PAGES["parameters"],
+                ),
             )
             links = [
                 {
                     "section": section,
                     "label": label,
-                    "points": await self._async_section_points(node, instance, section),
+                    "points": await self._async_section_points(node, cls, instance, section),
                 }
                 for section, label in parse_function_links(html)
             ]
@@ -417,14 +439,18 @@ class Catalog:
             self._storage.async_schedule_save()
         return links
 
-    async def _async_section_points(self, node: int, instance: int, section: str) -> list[str]:
+    async def _async_section_points(
+        self, node: int, cls: ObjectClass, instance: int, section: str
+    ) -> list[str]:
         """Return which values a further page has, to mark it in the tree."""
         page_type = function_section_page(section)
         assert page_type is not None
-        html = await self._async_menu_page(node, page_code(node, instance - 1, page_type))
+        html = await self._async_menu_page(
+            node, page_code(node, instance + cls.instance_offset - 1, page_type)
+        )
         schedule = parse_schedule_page(html)
         if schedule is None:
-            values = parse_function_page(html, section)
+            values = _parse_section(html, cls, section)
             return [value.point for value in values if value.point]
         return [
             *(day.point for day in schedule.days),
@@ -432,39 +458,45 @@ class Catalog:
         ]
 
     async def async_get_function_section(
-        self, node: int, instance: int, section: str, *, refresh: bool = False
+        self,
+        node: int,
+        instance: int,
+        section: str,
+        *,
+        refresh: bool = False,
+        class_key: str = FUNCTION_CLASS,
     ) -> dict[str, Any]:
-        """Return the values of a section of a function, always read live."""
+        """Return the values of a section of a function or CORA device, always read live."""
+        cls = _class_with_pages(class_key)
         page_type = function_section_page(section)
         if page_type is None:
             raise CmiItemNotFound(section)
-        html = await self._async_menu_page(node, page_code(node, instance - 1, page_type))
+        html = await self._async_menu_page(
+            node, page_code(node, instance + cls.instance_offset - 1, page_type)
+        )
         schedule = parse_schedule_page(html)
         section_label = None
         if section.startswith(FUNCTION_SUB_PREFIX):
-            links = await self.async_get_function_links(node, instance)
+            links = await self.async_get_function_links(node, instance, cls.key)
             section_label = next(
                 (link["label"] for link in links if link["section"] == section), None
             )
-        values = (
-            []
-            if schedule
-            else parse_function_page(html, section, fallback_label=section_label or "")
-        )
+        values = [] if schedule else _parse_section(html, cls, section, section_label or "")
         if section == "parameters":
             values += parse_function_actions(html)
         changeable = await self._async_changeable_points(
             node,
+            cls,
             instance,
             section,
             [value.point for value in values if not value.action],
             refresh=refresh,
         )
-        rows = await self._async_function_rows(node)
+        rows = await self._async_function_rows(node, cls)
         row = next((r for r in rows if r["instance"] == instance), None)
         if row is None:
-            raise CmiItemNotFound(f"function {instance} of node {node}")
-        function_type = await self.async_get_function_type(node, instance)
+            raise CmiItemNotFound(f"{cls.key} {instance} of node {node}")
+        function_type = await self.async_get_function_type(node, instance, cls.key)
         return {
             "instance": instance,
             "name": function_type if row["unnamed"] and function_type else row["name"],
@@ -489,6 +521,7 @@ class Catalog:
     async def _async_changeable_points(
         self,
         node: int,
+        cls: ObjectClass,
         instance: int,
         section: str,
         points: list[str | None],
@@ -501,22 +534,23 @@ class Catalog:
         if section == "parameters" or section.startswith(FUNCTION_SUB_PREFIX):
             # the menu only gives an address to a parameter that can be changed
             return {point: True for point in points if point}
-        cache = self._node_cache(node).setdefault("function_changeable", {})
+        cache = self._node_cache(node).setdefault(_cache_name(cls, "function_changeable"), {})
         changeable: dict[str, bool] = cache.setdefault(str(instance), {})
         for point in points:
             if point and (refresh or point not in changeable):
-                write_index = function_data_point(point).write_index
+                write_index = function_data_point(point, cls.output_stride).write_index
                 assert write_index is not None
                 html = await self._client.async_get_changer_page(
-                    page_address(node, instance, write_index)
+                    page_address(node, instance + cls.instance_offset, write_index)
                 )
                 changeable[point] = parse_changer_page(html, point) is not None
                 self._storage.async_schedule_save()
         return changeable
 
-    async def _async_changer_current(self, node: int, instance: int, index: int) -> str | None:
-        html = await self._client.async_get_changer_page(page_address(node, instance, index))
-        changer = parse_changer_page(html, f"{node}/{instance}/{index:04X}")
+    async def _async_changer_current(self, node: int, sub_index: int, index: int) -> str | None:
+        """Return the current value of a form; ``sub_index`` is 1-based as page_address takes it."""
+        html = await self._client.async_get_changer_page(page_address(node, sub_index, index))
+        changer = parse_changer_page(html, f"{node}/{sub_index}/{index:04X}")
         return changer.current if changer is not None else None
 
     async def _async_has_substitute(self, node: int, cls: ObjectClass, instance: int) -> bool:
@@ -706,6 +740,30 @@ def _schedule_as_dict(schedule: Schedule) -> dict[str, Any]:
             for begin, end in schedule.windows
         ],
     }
+
+
+def _cache_name(cls: ObjectClass, name: str) -> str:
+    """Return the cache key of a class with the pages of a function; functions keep theirs."""
+    return name if cls.key == FUNCTION_CLASS else f"{cls.key}_{name}"
+
+
+def _class_with_pages(key: str) -> ObjectClass:
+    cls = _object_class(key)
+    if not cls.has_dynamic_points:
+        raise CmiItemNotFound(key)
+    return cls
+
+
+def _parse_section(
+    html: str, cls: ObjectClass, section: str, fallback_label: str = ""
+) -> list[FunctionValue]:
+    return parse_function_page(
+        html,
+        section,
+        fallback_label=fallback_label,
+        input_page=cls.input_page,
+        first_output_page=cls.first_output_page,
+    )
 
 
 def _class_with_objects(key: str) -> ObjectClass:

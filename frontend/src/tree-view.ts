@@ -31,7 +31,8 @@ export type Selection =
       section: string | null;
     };
 
-const FUNCTION_GROUP = "function";
+// groups with the pages of a function (CORA devices have them too): an object opens into sections
+const FUNCTION_GROUPS = new Set(["function", "cora"]);
 const PARAMETERS = "parameters";
 // the folder above a list of bus objects, by the name of its class
 const PARENT_PREFIXES: [string, string][] = [
@@ -90,7 +91,7 @@ export class TreeView extends LitElement {
           if (obj.object_class === "system") {
             add(`${device}/system_${obj.instance}`);
           }
-          if (obj.object_class === FUNCTION_GROUP) {
+          if (FUNCTION_GROUPS.has(obj.object_class)) {
             const section = obj.point.startsWith("i")
               ? "inputs"
               : obj.point.startsWith("o")
@@ -217,12 +218,12 @@ export class TreeView extends LitElement {
     const store = (branch: Branch<CmiObject>) => {
       this._objects = { ...this._objects, [key]: branch };
     };
-    if (groupKey === FUNCTION_GROUP) {
+    if (FUNCTION_GROUPS.has(groupKey)) {
       await this._load(
         async () => (await getObjects(this.hass, entryId, node, groupKey)) ?? [],
         store,
       );
-      await this._loadFunctionTypes(entryId, node, key);
+      await this._loadFunctionTypes(entryId, node, groupKey, key);
       return;
     }
     // a list carries the current values, so it is read every time it opens, which can take
@@ -252,6 +253,7 @@ export class TreeView extends LitElement {
   private async _loadFunctionTypes(
     entryId: string,
     node: number,
+    group: string,
     key: string,
   ): Promise<void> {
     const apply = (types: Record<number, string | null>) => {
@@ -272,7 +274,10 @@ export class TreeView extends LitElement {
     const isMissing = (object: CmiObject) => !object.function_type;
     if ((this._objects[key]?.items ?? []).some(isMissing)) {
       // all at once where the option of the C.M.I. allows it
-      await getFunctionTypes(this.hass, entryId, node).then(apply, () => undefined);
+      await getFunctionTypes(this.hass, entryId, node, group).then(
+        apply,
+        () => undefined,
+      );
     }
     const missing = (this._objects[key]?.items ?? []).filter(
       (object) => object.unnamed && isMissing(object),
@@ -288,6 +293,7 @@ export class TreeView extends LitElement {
             entryId,
             node,
             object.instance,
+            group,
           ),
         });
       } catch {
@@ -348,8 +354,8 @@ export class TreeView extends LitElement {
     depth: number,
   ) {
     const selection = this.selection;
-    if (group === FUNCTION_GROUP) {
-      return this._renderFunction(entryId, node, object, depth);
+    if (FUNCTION_GROUPS.has(group)) {
+      return this._renderFunction(entryId, node, group, object, depth);
     }
     const selected =
       selection?.kind === "object" &&
@@ -389,10 +395,11 @@ export class TreeView extends LitElement {
   private _renderFunction(
     entryId: string,
     node: number,
+    group: string,
     object: CmiObject,
     depth: number,
   ): TemplateResult {
-    const key = `${entryId}/${node}/${FUNCTION_GROUP}/${object.instance}`;
+    const key = `${entryId}/${node}/${group}/${object.instance}`;
     const open = this._open.has(key);
     const name = object.unnamed
       ? (object.function_type ?? object.name)
@@ -416,6 +423,7 @@ export class TreeView extends LitElement {
               this._renderSection(
                 entryId,
                 node,
+                group,
                 object.instance,
                 section,
                 this._t(`section.${section}` as TextKey),
@@ -430,6 +438,7 @@ export class TreeView extends LitElement {
   private _renderSection(
     entryId: string,
     node: number,
+    group: string,
     instance: number,
     section: string,
     label: string,
@@ -441,11 +450,11 @@ export class TreeView extends LitElement {
       selection?.kind === "object" &&
       selection.entryId === entryId &&
       selection.node === node &&
-      selection.group === FUNCTION_GROUP &&
+      selection.group === group &&
       selection.instance === instance &&
       selection.section === section;
     const hasLinks = section === PARAMETERS;
-    const key = `${entryId}/${node}/${FUNCTION_GROUP}/${instance}/${section}`;
+    const key = `${entryId}/${node}/${group}/${instance}/${section}`;
     const open = hasLinks && this._open.has(key);
     const links = this._links[key];
     // without a password there is nothing to open, the details say why
@@ -459,13 +468,13 @@ export class TreeView extends LitElement {
             kind: "object",
             entryId,
             node,
-            group: FUNCTION_GROUP,
+            group,
             instance,
             section,
           });
           if (hasLinks && this._toggle(key) && !links?.items) {
             void this._load(
-              () => getFunctionLinks(this.hass, entryId, node, instance),
+              () => getFunctionLinks(this.hass, entryId, node, instance, group),
               (branch) => {
                 this._links = { ...this._links, [key]: branch };
               },
@@ -477,11 +486,11 @@ export class TreeView extends LitElement {
         <span class="name">${label}</span>
         ${this._dot(
           this._exported.has(
-            `${entryId}/${node}/${FUNCTION_GROUP}/${instance}/${section}`,
+            `${entryId}/${node}/${group}/${instance}/${section}`,
           ) ||
             (points ?? []).some((point) =>
               this._exportedPoints
-                .get(`${entryId}/${node}/${FUNCTION_GROUP}/${instance}`)
+                .get(`${entryId}/${node}/${group}/${instance}`)
                 ?.has(point),
             ),
         )}
@@ -492,6 +501,7 @@ export class TreeView extends LitElement {
               this._renderSection(
                 entryId,
                 node,
+                group,
                 instance,
                 link.section,
                 link.label,

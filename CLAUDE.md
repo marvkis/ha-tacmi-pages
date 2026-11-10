@@ -94,7 +94,10 @@ tests/
 - Panel: a new menu entry of a device is added in `cmi.addressing.OBJECT_CLASSES`; a class without data points is shown but
   cannot be opened, a class with `is_folder` lists the classes that name it as `parent`. The values of a function
   depend on its type, so they come from its menu pages (`cmi.menu.parse_function_page`) and are named by their address
-  (`cmi.addressing.function_data_point`). Menu texts come in the language of the device, so parsers must not depend on them. Values are
+  (`cmi.addressing.function_data_point`). CORA devices have the pages of a function: the class `cora` sets `instance_offset`
+  (`0x80`), `input_page` and `output_stride` (10 fields per output), and its outputs after the first are numbered by the page
+  they link to (`first_output_page`). The catalog and the commands take the class (`group`), so do not compare with `"function"`
+  but use `has_dynamic_points`. Menu texts come in the language of the device, so parsers must not depend on them. Values are
   never cached, the structure is. A generated page is a subentry with `managed: true` and `objects`; its drafts stay in
   the panel store, because a subentry change reloads the entry. The addresses are always derived on the server.
 - Browsing writes to the SD card only through the helper page (`panel.publisher.async_read_values`), which takes a free ID, is deleted
@@ -203,3 +206,5 @@ component symlinked in, plus a fake C.M.I. See `../ha-dev/README.md`. Restart HA
   list pages. That the mark goes away with a working source is not verified: the test setup has none. Whether a sensor error on a
   physical input sets it as well is not known. The setting for the substitute value of DL inputs (`2114`) is an assumption.
 - The file of a generated page stays on the SD card when its subentry is deleted through the integration card.
+- CORA devices: pages and addresses were checked on the lab UVR610 with all 11 types, but none was connected, so the values
+  of their outputs were matched by unit and order only. Their inputs and parameters use the rules of a function.

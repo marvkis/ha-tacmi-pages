@@ -79,6 +79,15 @@ class ObjectClass:
     substitute_setting: int | None = None
     # the substitute value, for a class whose page stays empty on an error instead of showing it
     substitute_value: int | None = None
+    # A class with the pages of a function (has_dynamic_points): the sub-index of its object n is
+    # instance_offset + n - 1, the page of input k is input_page + k - 1, and the value of output k
+    # is at 2D01 + output_stride * (k - 1).
+    instance_offset: int = 0
+    input_page: int = 0x5C20
+    output_stride: int = 2
+    # where the list of outputs links to a page of its own instead of naming the address: output k
+    # has the page first_output_page + k - 1 (the first output has an address)
+    first_output_page: int | None = None
 
     @property
     def implemented(self) -> bool:
@@ -193,6 +202,19 @@ OBJECT_CLASSES: dict[str, ObjectClass] = {
             ),
         ),
         ObjectClass(key="function", short="fn", menu=0x05, has_dynamic_points=True),
+        # CORA devices (radio sensors and room units) have the pages of a function. Confirmed on
+        # the lab UVR610 with all 11 types: the output k is a block of 10 fields from 2D00 +
+        # 0x0A * (k - 1) (+1 value, +6 name, +8 value on a timeout), the first one is "Timeout".
+        ObjectClass(
+            key="cora",
+            short="cora",
+            menu=0x13,
+            has_dynamic_points=True,
+            instance_offset=0x80,
+            input_page=0x5C2C,
+            output_stride=0x0A,
+            first_output_page=0x5C18,
+        ),
         ObjectClass(key="can_bus", short="can", menu=0x07, is_folder=True),
         _bus_input("can_analog_input", "canai", 0x20, "can_bus", 0x5905, 0x2200, 0x221F, 0x2220),
         _bus_input("can_digital_input", "candi", 0x21, "can_bus", 0x5985, 0x2300, 0x2315),
@@ -222,12 +244,13 @@ FUNCTION_SUB_PREFIX = "sub:"
 FUNCTION_TYPE_INDEX = 0x2800
 FUNCTION_GENERAL_PAGE = 0x5C01
 FUNCTION_UNNAMED = "-----"
+# the class of the functions; others with their pages (CORA devices) have has_dynamic_points
+FUNCTION_CLASS = "function"
 
 _FUNCTION_OUTPUT_READ = 0x2D01
 _FUNCTION_OUTPUT_LINK = 0x4D00
 _FUNCTION_INPUT_READ = 0x2B05
 _FUNCTION_INPUT_WRITE = 0x4B04
-_FUNCTION_INPUT_PAGE = 0x5C20
 _FUNCTION_PARAMETERS = range(0x2810, 0x2B00)
 _FUNCTION_POINT_RE = re.compile(r"([io])([1-9][0-9]{0,2})|([pd])([0-9A-F]{4})")
 _FUNCTION_ACTION_RE = re.compile(r"([at])([0-9A-F]{4})v([0-9]{1,3})")
@@ -285,9 +308,9 @@ def function_output_point(link_index: int) -> str | None:
     return f"o{number // 2 + 1}" if 0 <= number < 0x200 and not number % 2 else None
 
 
-def function_input_point(page_type: int) -> str | None:
+def function_input_point(page_type: int, first_page: int = 0x5C20) -> str | None:
     """Return the data point of an input by the type of the menu page of this input."""
-    number = page_type - _FUNCTION_INPUT_PAGE
+    number = page_type - first_page
     return f"i{number + 1}" if 0 <= number < 0x55 else None
 
 
@@ -303,11 +326,12 @@ def function_day_point(write_index: int) -> str | None:
     return f"d{read_index:04X}" if read_index in _FUNCTION_PARAMETERS else None
 
 
-def function_data_point(point: str) -> DataPoint:
+def function_data_point(point: str, output_stride: int = 2) -> DataPoint:
     """Return a value of a function; raises ValueError if the name is not valid.
 
     The read index of an output is the one after its link in the menu, and an input has its value
     6 fields per input from 2B05. Both are confirmed by pages of the TA-Designer on real systems.
+    The outputs of a CORA device are further apart (``output_stride``).
     """
     action = _FUNCTION_ACTION_RE.fullmatch(point)
     if action is not None:
@@ -329,8 +353,8 @@ def function_data_point(point: str) -> DataPoint:
             point, read_index, write_index=read_index + 0x2000, button=address_kind == "d"
         )
     position = int(number) - 1
-    if kind == "o" and position < 0x100:
-        return DataPoint(point, _FUNCTION_OUTPUT_READ + 2 * position)
+    if kind == "o" and output_stride * position < 0x200:
+        return DataPoint(point, _FUNCTION_OUTPUT_READ + output_stride * position)
     if kind == "i" and position < 0x55:
         return DataPoint(
             point,
@@ -368,6 +392,11 @@ class PageObject:
     on_error: str | None = None
 
     @property
+    def _sub_index(self) -> int:
+        """Return the 1-based instance as the device numbers it, for page_address."""
+        return self.instance + OBJECT_CLASSES[self.object_class].instance_offset
+
+    @property
     def error_mode(self) -> str | None:
         """Return what the entity does on an error, None for an object that has no such choice."""
         if OBJECT_CLASSES[self.object_class].substitute_setting is None:
@@ -380,13 +409,14 @@ class PageObject:
         index = OBJECT_CLASSES[self.object_class].substitute_value
         if index is None or self.error_mode != ON_ERROR_SUBSTITUTE:
             return None
-        return page_address(self.node, self.instance, index)
+        return page_address(self.node, self._sub_index, index)
 
     @property
     def data_point(self) -> DataPoint:
         """Return the catalog entry; raises KeyError or ValueError if it does not exist."""
-        if OBJECT_CLASSES[self.object_class].has_dynamic_points:
-            return function_data_point(self.point)
+        cls = OBJECT_CLASSES[self.object_class]
+        if cls.has_dynamic_points:
+            return function_data_point(self.point, cls.output_stride)
         if self.object_class == SYSTEM_OBJECT_CLASS:
             return system_data_point(self.point)
         return next(
@@ -409,7 +439,9 @@ class PageObject:
         point = self.data_point
         # format 2 renders "visible0" or "visible1", which a button takes as its CSS class
         output_format = 2 if point.button else 1
-        return page_address(self.node, self.instance, point.read_index, output_format=output_format)
+        return page_address(
+            self.node, self._sub_index, point.read_index, output_format=output_format
+        )
 
     @property
     def write_address(self) -> str | None:
@@ -417,16 +449,15 @@ class PageObject:
         point = self.data_point
         if point.action_index is not None:
             # the internal address that change.cgi takes, as the menu sends it
-            return (
-                f"{self.node:02X}00{self.instance - 1:02X}{point.action_index:04X}{_ACTION_FORMAT}"
-            )
+            slot = self._sub_index - 1
+            return f"{self.node:02X}00{slot:02X}{point.action_index:04X}{_ACTION_FORMAT}"
         write_index = point.write_index
         if not self.writable or write_index is None:
             return None
         if point.button:
             # the internal address that change.cgi takes, as the TA-Designer writes it for a button
-            return f"{self.node:02X}00{self.instance - 1:02X}{write_index:04X}B100"
-        return page_address(self.node, self.instance, write_index)
+            return f"{self.node:02X}00{self._sub_index - 1:02X}{write_index:04X}B100"
+        return page_address(self.node, self._sub_index, write_index)
 
     def as_dict(self) -> dict[str, Any]:
         """Return the JSON form stored in the subentry and the drafts."""
@@ -459,7 +490,7 @@ class PageObject:
             or OBJECT_CLASSES[obj.object_class].substitute_setting is None
         ):
             raise ValueError(f"{obj.key} cannot have this behaviour on an error")
-        if not 1 <= obj.node <= 62 or not 1 <= obj.instance <= 255:
+        if not 1 <= obj.node <= 62 or not 1 <= obj._sub_index <= 256:
             raise ValueError("node or instance out of range")
         if obj.writable and obj.data_point.write_index is None:
             raise ValueError(f"{obj.key} cannot be changed")

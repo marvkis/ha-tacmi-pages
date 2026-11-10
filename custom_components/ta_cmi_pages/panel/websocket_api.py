@@ -14,6 +14,7 @@ from homeassistant.const import CONF_HOST
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.util.hass_dict import HassKey
 
+from ..cmi.addressing import FUNCTION_CLASS
 from ..cmi.api import CmiAuthError, CmiConnectionError
 from ..const import (
     CONF_USE_HELPER_PAGE,
@@ -163,31 +164,43 @@ async def _ws_get_objects(hass: HomeAssistant, data: PanelData, msg: dict[str, A
 async def _ws_get_details(hass: HomeAssistant, data: PanelData, msg: dict[str, Any]) -> Any:
     if "section" in msg:
         return await data.catalog.async_get_function_section(
-            msg["node"], msg["instance"], msg["section"], refresh=msg["refresh"]
+            msg["node"],
+            msg["instance"],
+            msg["section"],
+            refresh=msg["refresh"],
+            class_key=msg["group"],
         )
     return await data.catalog.async_get_details(
         msg["node"], msg["group"], msg["instance"], refresh=msg["refresh"]
     )
 
 
-@_entry_command("get_function_types", {vol.Required("node"): int})
+# functions and CORA devices have the same pages; "group" names the class
+_GROUP = {vol.Optional("group", default=FUNCTION_CLASS): str}
+
+
+@_entry_command("get_function_types", {vol.Required("node"): int, **_GROUP})
 async def _ws_get_function_types(hass: HomeAssistant, data: PanelData, msg: dict[str, Any]) -> Any:
     entry = hass.config_entries.async_get_entry(msg["entry_id"])
     assert entry is not None
     allowed = entry.options.get(CONF_USE_HELPER_PAGE, DEFAULT_USE_HELPER_PAGE)
     return await data.catalog.async_load_function_types(
-        msg["node"], data.publisher.async_read_values if allowed else None
+        msg["node"], data.publisher.async_read_values if allowed else None, msg["group"]
     )
 
 
-@_entry_command("get_function_links", {vol.Required("node"): int, vol.Required("instance"): int})
+@_entry_command(
+    "get_function_links", {vol.Required("node"): int, vol.Required("instance"): int, **_GROUP}
+)
 async def _ws_get_function_links(hass: HomeAssistant, data: PanelData, msg: dict[str, Any]) -> Any:
-    return await data.catalog.async_get_function_links(msg["node"], msg["instance"])
+    return await data.catalog.async_get_function_links(msg["node"], msg["instance"], msg["group"])
 
 
-@_entry_command("get_function_type", {vol.Required("node"): int, vol.Required("instance"): int})
+@_entry_command(
+    "get_function_type", {vol.Required("node"): int, vol.Required("instance"): int, **_GROUP}
+)
 async def _ws_get_function_type(hass: HomeAssistant, data: PanelData, msg: dict[str, Any]) -> Any:
-    return await data.catalog.async_get_function_type(msg["node"], msg["instance"])
+    return await data.catalog.async_get_function_type(msg["node"], msg["instance"], msg["group"])
 
 
 @_entry_command("refresh", {vol.Required("node"): int})

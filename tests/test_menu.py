@@ -421,6 +421,113 @@ def test_section_of_a_function() -> None:
         assert addressing.function_section_page(bad) is None
 
 
+# Pages of CORA device 3 (TDI5) and 1 (RAS-CT4) of the lab UVR610, shortened.
+CORA_LIST = (
+    ' <div class="HEADLINE">CORA-Geräte</div><div class="BOX BOX_FKT"><div class="bez">1: -----'
+    '</div><div class="plus" fadresse="0a805c06"></div></div>\n<div class="BOX BOX_FKT">'
+    '<div class="bez">2: Wohnzimmer</div><div class="plus" fadresse="0a815c06"></div></div>\n'
+)
+CORA_OUTPUTS = (
+    '<div id="centerf"><div id="fmenu"><div class="FLINK"fadresse="0a825c01"><div class="tabfkt">'
+    '</div></div></div><div id="INHALT"> <div class="HEADLINE">-----</div><div class="VALUE">'
+    '<div class="VALUE_LINK L2" adresse="1824d000a87">Timeout</div><div class="VALUE_B">Yes</div>'
+    '</div><div class="VALUE"><div class="VALUE_LINK L2" fadresse="0a825c19">Digitaleingang</div>'
+    '<div class="VALUE_B">OFF</div></div><div class="VALUE"><div class="VALUE_LINK L2"'
+    ' fadresse="0a825c1a">T.Raum 7</div><div class="VALUE_B">0.0 °C</div></div></div></div>'
+)
+CORA_INPUTS = (
+    '<div id="centerf"><div id="INHALT"> <div class="HEADLINE">-----</div><div class="VALUE">'
+    '<div class="VALUE_LINK L0" fadresse="0a805c2c">Außentemperatur</div><div class="VALUE_B">0'
+    '</div></div><div class="VALUE"><div class="VALUE_LINK L0" fadresse="0a805c2d">Ausgang</div>'
+    '<div class="VALUE_B">OFF</div></div></div></div>'
+)
+CORA_PARAMETERS = (
+    '<div id="centerf"><div id="INHALT"> <div class="HEADLINE">-----</div><div class="VALUE">'
+    '<div class="VALUE_B">Koppelstatus</div><div class="VALUE_NC">nicht verbunden</div></div>'
+    '<div class="LINK" fadresse="0a805c11">Geräteinformation</div><div class="VALUE FGAP">'
+    '<div class="VALUE_B">Helligkeit</div><div class="VALUE_C" adresse="18048500a87">50.0 %</div>'
+    '</div><div class="BUTTON" badresse="0a008048001f00" tovalue="0">CORA-Gerät löschen</div>'
+)
+CORA = addressing.OBJECT_CLASSES["cora"]
+
+
+def _cora_page(html: str, section: str) -> list[tuple[str | None, str, str]]:
+    values = menu.parse_function_page(
+        html, section, input_page=CORA.input_page, first_output_page=CORA.first_output_page
+    )
+    return [(value.point, value.label, value.value) for value in values]
+
+
+def test_cora_list_is_read_like_the_functions() -> None:
+    rows = menu.parse_list_page(CORA_LIST)
+    assert [(row.number, row.name) for row in rows] == [(1, "-----"), (2, "Wohnzimmer")]
+
+
+def test_cora_outputs_without_an_address_are_numbered_by_their_page() -> None:
+    assert _cora_page(CORA_OUTPUTS, "outputs") == [
+        ("o1", "Timeout", "Yes"),
+        ("o2", "Digitaleingang", "OFF"),
+        ("o3", "T.Raum 7", "0.0 °C"),
+    ]
+    # a function has no pages of its own for its outputs: such rows stay without a value
+    assert [v.point for v in menu.parse_function_page(CORA_OUTPUTS, "outputs")] == [
+        "o1",
+        None,
+        None,
+    ]
+
+
+def test_cora_inputs_start_at_their_own_page() -> None:
+    assert _cora_page(CORA_INPUTS, "inputs") == [
+        ("i1", "Außentemperatur", "0"),
+        ("i2", "Ausgang", "OFF"),
+    ]
+
+
+def test_cora_parameters_and_links_are_those_of_a_function() -> None:
+    assert _cora_page(CORA_PARAMETERS, "parameters") == [
+        (None, "Koppelstatus", "nicht verbunden"),
+        ("p2850", "Helligkeit", "50.0 %"),
+    ]
+    assert menu.parse_function_links(CORA_PARAMETERS) == [("sub:5c11", "Geräteinformation")]
+    # "CORA-Gerät löschen" uses the index of "Funktion löschen"
+    assert menu.parse_function_actions(CORA_PARAMETERS) == []
+
+
+@pytest.mark.parametrize(
+    ("point", "read", "write"),
+    [
+        # read on the lab UVR610 through a test page: one block of 10 fields per output
+        ("o1", "1822D010A87", None),
+        ("o2", "1822D0B0A87", None),
+        ("o3", "1822D150A87", None),
+        ("i1", "1822B050A87", "1824B040A87"),
+        ("p2850", "1822850", "1824850"),
+    ],
+)
+def test_addresses_of_a_cora_device(point: str, read: str, write: str | None) -> None:
+    obj = addressing.PageObject.from_dict(
+        {
+            "node": 10,
+            "object_class": "cora",
+            "instance": 3,
+            "point": point,
+            "description": "x",
+            "writable": write is not None,
+        }
+    )
+    assert obj.read_address.startswith(read)
+    assert obj.write_address is None if write is None else obj.write_address.startswith(write)
+    assert obj.key == f"n10_cora3_{point}"
+
+
+def test_cora_devices_fit_into_the_sub_index() -> None:
+    obj = {"node": 10, "object_class": "cora", "point": "o1", "description": "x"}
+    assert addressing.PageObject.from_dict({**obj, "instance": 128}).read_address[1:3] == "FF"
+    with pytest.raises(ValueError, match="out of range"):
+        addressing.PageObject.from_dict({**obj, "instance": 129})
+
+
 def test_list_row_keeps_its_target() -> None:
     rows = menu.parse_list_page(
         '<div class="HEADLINE">CAN-Bus</div><div class="BOX BOX_BUS" fadresse="0A005A85">'
