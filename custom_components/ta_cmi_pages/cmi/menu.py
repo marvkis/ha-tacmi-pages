@@ -678,3 +678,14 @@ def parse_function_actions(html: str) -> list[FunctionValue]:
 def parse_sd_listing(html: str, directory: str) -> list[str]:
     """Return the file names of a status_ssd.cgi directory listing."""
     return re.findall(rf'href="SD/{re.escape(directory)}/([^"/]+)"', html)
+
+
+def parse_sd_sizes(html: str, directory: str) -> dict[str, int]:
+    """Return the sizes in bytes of the files of a listing, by upper-case name.
+
+    The size is the cell after the name, with a separator of thousands (``3.356``).
+    """
+    pattern = rf'href="SD/{re.escape(directory)}/([^"/]+)"[^<]*</a></td><td[^>]*>([0-9.,]+)</td>'
+    return {
+        name.upper(): int(re.sub(r"[.,]", "", size)) for name, size in re.findall(pattern, html)
+    }

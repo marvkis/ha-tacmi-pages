@@ -22,7 +22,7 @@ from homeassistant.util.ulid import ulid_now
 from ..cmi.addressing import ON_ERROR_STATUS, SUBSTITUTE_SUFFIX, PageObject
 from ..cmi.api import CmiClient, CmiError
 from ..cmi.const import SCHEMATIC_DIRECTORY
-from ..cmi.menu import parse_sd_listing
+from ..cmi.menu import parse_sd_listing, parse_sd_sizes
 from ..cmi.page_builder import build_page, build_value_page, has_managed_marker
 from ..cmi.parser import parse_page
 from ..const import (
@@ -40,6 +40,9 @@ _LOGGER = logging.getLogger(__name__)
 
 # reading time grows with the values on a page, and this keeps one request well below the timeout
 _HELPER_PAGE_VALUES = 100
+# An upload that overlaps another request to the C.M.I. (a browser, another tool) arrives cut
+# short without any error, so its size is checked and it is sent once more.
+_UPLOAD_ATTEMPTS = 2
 
 # the answers of the C.M.I. for a value it cannot deliver
 _ERROR_VALUES = ("Nodes-error", "No data found", "keine Daten gefunden")
@@ -204,8 +207,8 @@ class PagePublisher:
         if file_exists and not await self._async_page_is_ours(page_id):
             raise PublishError("foreign_page", f"Page {page_id} was not generated here")
 
-        await client.async_upload_page(page_id, build_page(objects))
         try:
+            await self._async_upload(page_id, build_page(objects))
             warnings = await self._async_check_page(page_id, objects)
         except CmiError:
             await self._async_restore_page(page_id, old_objects, file_exists)
@@ -259,7 +262,7 @@ class PagePublisher:
                     part = {
                         name: addresses[name] for name in names[start : start + _HELPER_PAGE_VALUES]
                     }
-                    await client.async_upload_page(page_id, build_value_page(part))
+                    await self._async_upload(page_id, build_value_page(part))
                     for entry in parse_page(await client.async_get_page(page_id)):
                         if isinstance(entry.value, str) and entry.value:
                             result[entry.short_name] = entry.value
@@ -269,6 +272,21 @@ class PagePublisher:
                 except CmiError as err:
                     _LOGGER.warning("Could not delete helper page %s: %s", page_id, err)
             return result
+
+    async def _async_upload(self, page_id: int, source: bytes) -> None:
+        """Upload a page and make sure it arrived complete; raises PublishError if it did not."""
+        name = f"{page_id}.CGI"
+        size = None
+        for _attempt in range(_UPLOAD_ATTEMPTS):
+            await self._client.async_upload_page(page_id, source)
+            listing = await self._client.async_list_schematic_files()
+            size = parse_sd_sizes(listing, SCHEMATIC_DIRECTORY).get(name)
+            if size == len(source):
+                return
+            _LOGGER.debug("Page %s arrived with %s of %s bytes", page_id, size, len(source))
+        raise PublishError(
+            "upload_incomplete", f"Page {page_id} arrived with {size} of {len(source)} bytes"
+        )
 
     def _free_page_id(self, files: Iterable[str]) -> int:
         """Return the highest free ID; IDs of the TA-Designer start at the other end."""
@@ -289,7 +307,7 @@ class PagePublisher:
         """Put back what was there before a page that cannot be used, as far as possible."""
         try:
             if existed and old_objects:
-                await self._client.async_upload_page(page_id, build_page(old_objects))
+                await self._async_upload(page_id, build_page(old_objects))
             elif not existed:
                 await self._client.async_delete_page(page_id)
         except CmiError as err:

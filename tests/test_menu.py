@@ -682,6 +682,17 @@ def test_parse_sd_listing() -> None:
     assert menu.parse_sd_listing(html, "schematic_files") == ["1.CGI", "CONFIG.TAS"]
 
 
+def test_parse_sd_sizes() -> None:
+    # rows of the listing of the lab C.M.I.
+    html = (
+        '<tr align=center><td>23.</td><td align=left><a href="SD/schematic_files/1023.CGI">'
+        "1023.CGI</a></td><td align=right>320</td><td>06.11.2026 - 22:24</td></tr>"
+        '<tr align=center><td>24.</td><td align=left><a href="SD/schematic_files/WT0AOV00.CGI">'
+        "WT0AOV00.CGI</a></td><td align=right>3.356</td><td>09.11.2026 - 14:56</td></tr>"
+    )
+    assert menu.parse_sd_sizes(html, "schematic_files") == {"1023.CGI": 320, "WT0AOV00.CGI": 3356}
+
+
 def test_addresses_match_the_verified_examples() -> None:
     assert addressing.menu_code(10, 0x02) == "0a025800"
     assert addressing.page_code(10, 9, 0x5848) == "0a095848"

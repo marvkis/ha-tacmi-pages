@@ -170,6 +170,8 @@ class FakeCmi:
         self.files = {"1.CGI": b"t <div>hk1 Designer: \r\nc o c 10020500A91\r\nt </div>\r\n."}
         self.version = _version()
         self.upload_fails = False
+        # how many of the next uploads arrive cut short, as one that overlaps another request
+        self.uploads_cut_short = 0
         self.can_input_error = True
         self.can_input_list_fails = False
         self.can_input_list_reads = 0
@@ -316,8 +318,12 @@ class FakeCmi:
         return self._response(url, answer)
 
     async def _listing(self, method: str, url: Any, data: Any) -> Any:
-        links = "".join(f'<a href="SD/schematic_files/{name}">x</a>' for name in self.files)
-        return self._response(url, links)
+        rows = "".join(
+            f'<tr><td>1.</td><td align=left><a href="SD/schematic_files/{name}">{name}</a></td>'
+            f"<td align=right>{len(data):,}</td><td>06.11.2026 - 21:05</td></tr>".replace(",", ".")
+            for name, data in self.files.items()
+        )
+        return self._response(url, f"<table>{rows}</table>")
 
     async def _upload(self, method: str, url: Any, data: Any) -> Any:
         if self.upload_fails:
@@ -329,6 +335,9 @@ class FakeCmi:
         name = re.search(rb'filename="([^"]+)"', head).group(1).decode()
         boundary = head.split(b"\r\n", 1)[0]
         self.files[name] = rest.rpartition(b"\r\n" + boundary)[0]
+        if self.uploads_cut_short:
+            self.uploads_cut_short -= 1
+            self.files[name] = self.files[name][: len(self.files[name]) // 2]
         return self._response(url, self.transfer_status)
 
     async def _delete(self, method: str, url: Any, data: Any) -> Any:
@@ -1273,6 +1282,33 @@ async def test_failed_upload_keeps_the_draft_and_creates_nothing(
     response = await ws("publish_page", page=page)
     assert response["error"]["code"] == "cannot_connect"
     assert set(entry.subentries) == subentries
+    pages = (await ws("list_pages"))["result"]
+    assert next(p for p in pages if p["id"] == page)["draft"] is not None
+
+
+async def test_upload_cut_short_is_sent_again(
+    hass: HomeAssistant, ws: Any, fake_cmi: FakeCmi
+) -> None:
+    fake_cmi.uploads_cut_short = 1
+    page = await _draft(ws, [INPUT_VALUE])
+    result = (await ws("publish_page", page=page))["result"]
+    await hass.async_block_till_done()
+    assert result["warnings"] == []
+    assert fake_cmi.uploads == 2
+
+
+async def test_upload_that_stays_cut_short_is_undone(
+    ws: Any, fake_cmi: FakeCmi, entry: MockConfigEntry
+) -> None:
+    page = await _draft(ws, [INPUT_VALUE])
+    subentries = set(entry.subentries)
+    files = set(fake_cmi.files)
+    fake_cmi.uploads_cut_short = 2
+    response = await ws("publish_page", page=page)
+    assert response["error"]["code"] == "upload_incomplete"
+    assert set(entry.subentries) == subentries
+    # the new page was removed again
+    assert set(fake_cmi.files) == files
     pages = (await ws("list_pages"))["result"]
     assert next(p for p in pages if p["id"] == page)["draft"] is not None
 

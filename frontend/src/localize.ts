@@ -80,6 +80,8 @@ const en = {
   "error.no_objects": "A page needs at least one value.",
   "error.no_free_page_id": "There is no free page ID left.",
   "error.page_unreadable": "The uploaded page delivers no values, the upload was undone.",
+  "error.upload_incomplete":
+    "The page arrived incomplete on the SD card, also on a second try. Another program may be using the C.M.I.; the upload was undone.",
   "error.invalid_object": "A value on this page is not valid.",
   "error.invalid_title": "The page needs a name.",
   "field.type": "Type",
@@ -231,6 +233,8 @@ const de: Record<TextKey, string> = {
   "error.no_free_page_id": "Es ist keine Page-ID mehr frei.",
   "error.page_unreadable":
     "Die hochgeladene Page liefert keine Werte, der Upload wurde rückgängig gemacht.",
+  "error.upload_incomplete":
+    "Die Page kam auch beim zweiten Versuch unvollständig auf der SD-Karte an. Vielleicht nutzt ein anderes Programm die C.M.I.; der Upload wurde rückgängig gemacht.",
   "error.invalid_object": "Ein Wert auf dieser Page ist ungültig.",
   "error.invalid_title": "Die Page braucht einen Namen.",
   "field.type": "Typ",

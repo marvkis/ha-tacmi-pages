@@ -106,7 +106,8 @@ tests/
 - C.M.I. limits found on real hardware: a line of a page must stay below 120 bytes or the web server drops the connection
   (`cmi.page_builder.MAX_LINE_BYTES`); an upload needs a complete body, a streamed `aiohttp.FormData` hangs; a wrong menu
   password is answered with HTTP 200 and a zero token; the answer to an upload is the status of the last transfer of any kind,
-  so only reading the page back tells whether it worked; passwords are part of the login URL, so that request must not
+  so only reading the page back tells whether it worked; an upload that overlaps another request to the C.M.I. arrives cut
+  short without an error, so `panel.publisher._async_upload` compares the size in the SD listing and sends it once more; passwords are part of the login URL, so that request must not
   put its URL into errors or logs.
 - License is MIT (`LICENSE`). Do not add third-party code with an incompatible license.
 
