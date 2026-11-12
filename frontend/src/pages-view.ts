@@ -231,6 +231,17 @@ export class PagesView extends LitElement {
               }))}
           />
         </label>
+        <label class="check small" title=${t("pages.interval_entity_hint")}>
+          <input
+            type="checkbox"
+            .checked=${draft.interval_entity ?? false}
+            @change=${(event: Event) =>
+              this._save(entryId, page, () => ({
+                interval_entity: (event.target as HTMLInputElement).checked,
+              }))}
+          />
+          ${t("pages.interval_entity")}
+        </label>
       </div>
       <h3>${t("pages.objects")} (${draft.objects.length})</h3>
       ${draft.objects.length

@@ -26,6 +26,7 @@ from ..cmi.menu import parse_sd_listing, parse_sd_sizes
 from ..cmi.page_builder import build_page, build_value_page, has_managed_marker
 from ..cmi.parser import parse_page
 from ..const import (
+    CONF_INTERVAL_ENTITY,
     CONF_MANAGED,
     CONF_OBJECTS,
     CONF_PAGE_ID,
@@ -109,6 +110,7 @@ class PagePublisher:
                     "title": subentry.title,
                     "page_id": subentry.data[CONF_PAGE_ID],
                     "scan_interval": subentry.data.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL),
+                    "interval_entity": bool(subentry.data.get(CONF_INTERVAL_ENTITY)),
                     "managed": bool(subentry.data.get(CONF_MANAGED)),
                     "objects": list(subentry.data.get(CONF_OBJECTS, [])),
                     "draft": draft,
@@ -121,6 +123,7 @@ class PagePublisher:
                 "title": draft["title"],
                 "page_id": None,
                 "scan_interval": draft["scan_interval"],
+                "interval_entity": bool(draft.get("interval_entity")),
                 "managed": True,
                 "objects": [],
                 "draft": draft,
@@ -145,6 +148,7 @@ class PagePublisher:
         title: str,
         scan_interval: int,
         objects: list[dict[str, Any]],
+        interval_entity: bool = False,
     ) -> str:
         """Store the draft of a page; without ``page`` it starts a new one. Return its id."""
         if not title.strip():
@@ -160,6 +164,7 @@ class PagePublisher:
         self._storage.drafts[page] = {
             "title": title.strip(),
             "scan_interval": scan_interval,
+            "interval_entity": interval_entity,
             "objects": [obj.as_dict() for obj in parse_objects(objects)],
         }
         await self._storage.async_save()
@@ -221,6 +226,9 @@ class PagePublisher:
             CONF_SCAN_INTERVAL: scan_interval or DEFAULT_SCAN_INTERVAL,
             CONF_MANAGED: True,
             CONF_OBJECTS: [obj.as_dict() for obj in objects],
+            CONF_INTERVAL_ENTITY: bool(
+                draft.get("interval_entity") if draft else subentry.data.get(CONF_INTERVAL_ENTITY)
+            ),
         }
         if draft is not None:
             del self._storage.drafts[page]

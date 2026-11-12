@@ -112,6 +112,8 @@ export interface PageObject {
 export interface Draft {
   title: string;
   scan_interval: number;
+  /** the poll interval is a number entity as well */
+  interval_entity?: boolean;
   objects: PageObject[];
 }
 
@@ -120,6 +122,7 @@ export interface Page {
   title: string;
   page_id: number | null;
   scan_interval: number;
+  interval_entity: boolean;
   managed: boolean;
   objects: PageObject[];
   draft: Draft | null;
@@ -278,6 +281,7 @@ export function workingCopy(page: Page): Draft {
     page.draft ?? {
       title: page.title,
       scan_interval: page.scan_interval,
+      interval_entity: page.interval_entity,
       objects: page.objects,
     }
   );

@@ -58,11 +58,13 @@
           "data": {
             "page_id": "ID der API-Seite",
             "name": "Name",
-            "scan_interval": "Abfrageintervall (Sekunden)"
+            "scan_interval": "Abfrageintervall (Sekunden)",
+            "interval_entity": "Abfrageintervall als Entity"
           },
           "data_description": {
             "page_id": "Die Nummer in Klammern in der Seitenübersicht des TA-Designers (1-1024).",
-            "name": "Optional. Wird als Gerätename verwendet, Standard „Page <ID>“."
+            "name": "Optional. Wird als Gerätename verwendet, Standard „Page <ID>“.",
+            "interval_entity": "Legt eine Zahlen-Entity für das Abfrageintervall an, z. B. um per Automation schneller abzufragen. Eine Änderung braucht kein Neuladen."
           }
         },
         "reconfigure": {
@@ -71,10 +73,12 @@
           "data": {
             "name": "Name",
             "page_id": "ID der API-Seite",
-            "scan_interval": "Abfrageintervall (Sekunden)"
+            "scan_interval": "Abfrageintervall (Sekunden)",
+            "interval_entity": "Abfrageintervall als Entity"
           },
           "data_description": {
-            "page_id": "Die Nummer in Klammern in der Seitenübersicht des TA-Designers (1-1024)."
+            "page_id": "Die Nummer in Klammern in der Seitenübersicht des TA-Designers (1-1024).",
+            "interval_entity": "Legt eine Zahlen-Entity für das Abfrageintervall an, z. B. um per Automation schneller abzufragen. Eine Änderung braucht kein Neuladen."
           }
         }
       },
@@ -108,6 +112,11 @@
     "binary_sensor": {
       "input_error": {
         "name": "{name} Fehler"
+      }
+    },
+    "number": {
+      "scan_interval": {
+        "name": "Abfrageintervall"
       }
     }
   }

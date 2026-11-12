@@ -73,9 +73,11 @@ def _mock_cmi(mock: AiohttpClientMocker, page: str = API_PAGE) -> None:
     mock.get(f"{BASE}/INCLUDE/change.cgi", text="ok")
 
 
-def _page(page_id: int, scan_interval: int = 10, title: str | None = None) -> ConfigSubentryData:
+def _page(
+    page_id: int, scan_interval: int = 10, title: str | None = None, **options: object
+) -> ConfigSubentryData:
     return ConfigSubentryData(
-        data={"page_id": page_id, "scan_interval": scan_interval},
+        data={"page_id": page_id, "scan_interval": scan_interval, **options},
         subentry_id=f"page{page_id}",
         subentry_type="page",
         title=title or f"Page {page_id}",
@@ -345,7 +347,7 @@ async def test_add_page_with_subentry_flow(hass: HomeAssistant, aioclient_mock) 
 
     subentry = next(s for s in entry.subentries.values() if s.unique_id == "5")
     assert subentry.title == "Boiler"
-    assert subentry.data == {"page_id": 5, "scan_interval": 30}
+    assert subentry.data == {"page_id": 5, "scan_interval": 30, "interval_entity": False}
     # the entry was reloaded and the new page has its own coordinator and device
     coordinator = entry.runtime_data.coordinators[subentry.subentry_id]
     assert coordinator.update_interval == timedelta(seconds=30)
@@ -407,10 +409,45 @@ async def test_reconfigure_page(hass: HomeAssistant, aioclient_mock) -> None:
     await hass.async_block_till_done()
 
     assert entry.subentries["page4"].title == "Heating circuit"
-    assert entry.subentries["page4"].data == {"page_id": 4, "scan_interval": 60}
+    assert entry.subentries["page4"].data == {
+        "page_id": 4,
+        "scan_interval": 60,
+        "interval_entity": False,
+    }
     assert entry.runtime_data.coordinators["page4"].update_interval == timedelta(seconds=60)
     device = dr.async_get(hass).async_get_device_by_identifier((DOMAIN, "page4"), entry.entry_id)
     assert device.name == "Heating circuit"
+
+
+async def test_interval_entity_only_with_the_option(hass: HomeAssistant, aioclient_mock) -> None:
+    await _setup(hass, aioclient_mock, (_page(4), _page(5, interval_entity=True)))
+    registry = er.async_get(hass)
+    assert registry.async_get_entity_id("number", DOMAIN, "page4_scan_interval") is None
+    entity_id = registry.async_get_entity_id("number", DOMAIN, "page5_scan_interval")
+    assert hass.states.get(entity_id).state == "10.0"
+
+
+async def test_interval_entity_changes_the_interval_without_a_reload(
+    hass: HomeAssistant, aioclient_mock
+) -> None:
+    entry = await _setup(hass, aioclient_mock, (_page(4, interval_entity=True),))
+    coordinator = entry.runtime_data.coordinators["page4"]
+    entity_id = _entity_id(hass, entry, "number", "scan_interval")
+    await hass.services.async_call(
+        "number", "set_value", {"entity_id": entity_id, "value": 45}, blocking=True
+    )
+    await hass.async_block_till_done()
+    assert entry.subentries["page4"].data["scan_interval"] == 45
+    # the same coordinator: the entry was not reloaded
+    assert entry.runtime_data.coordinators["page4"] is coordinator
+    assert coordinator.update_interval == timedelta(seconds=45)
+    assert hass.states.get(entity_id).state == "45.0"
+
+    # any other change still reloads the entry
+    hass.config_entries.async_update_subentry(entry, entry.subentries["page4"], title="Renamed")
+    await hass.async_block_till_done()
+    assert entry.runtime_data.coordinators["page4"] is not coordinator
+    assert entry.runtime_data.coordinators["page4"].update_interval == timedelta(seconds=45)
 
 
 async def test_reconfigure_page_id(hass: HomeAssistant, aioclient_mock) -> None:
@@ -434,7 +471,7 @@ async def test_reconfigure_page_id(hass: HomeAssistant, aioclient_mock) -> None:
     subentry = entry.subentries["page4"]  # same subentry, so devices and entities stay linked
     assert subentry.title == "Boiler"
     assert subentry.unique_id == "5"
-    assert subentry.data == {"page_id": 5, "scan_interval": 45}
+    assert subentry.data == {"page_id": 5, "scan_interval": 45, "interval_entity": False}
     coordinator = entry.runtime_data.coordinators["page4"]
     assert coordinator.update_interval == timedelta(seconds=45)
     # the new page is polled now

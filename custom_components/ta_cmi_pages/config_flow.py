@@ -40,6 +40,7 @@ from homeassistant.helpers.selector import (
 from .cmi.api import CmiAuthError, CmiClient, CmiConnectionError
 from .cmi.parser import parse_page
 from .const import (
+    CONF_INTERVAL_ENTITY,
     CONF_MANAGED,
     CONF_PAGE_ID,
     CONF_USE_HELPER_PAGE,
@@ -83,6 +84,7 @@ PAGE_SCHEMA = vol.Schema(
         vol.Required(CONF_PAGE_ID, default=1): _PAGE_ID_SELECTOR,
         vol.Optional(CONF_NAME): str,
         vol.Required(CONF_SCAN_INTERVAL, default=DEFAULT_SCAN_INTERVAL): _SCAN_INTERVAL_SELECTOR,
+        vol.Optional(CONF_INTERVAL_ENTITY, default=False): bool,
     }
 )
 
@@ -91,6 +93,7 @@ PAGE_RECONFIGURE_SCHEMA = vol.Schema(
         vol.Required(CONF_NAME): str,
         vol.Required(CONF_PAGE_ID): _PAGE_ID_SELECTOR,
         vol.Required(CONF_SCAN_INTERVAL): _SCAN_INTERVAL_SELECTOR,
+        vol.Optional(CONF_INTERVAL_ENTITY, default=False): bool,
     }
 )
 
@@ -99,6 +102,7 @@ MANAGED_PAGE_RECONFIGURE_SCHEMA = vol.Schema(
     {
         vol.Required(CONF_NAME): str,
         vol.Required(CONF_SCAN_INTERVAL): _SCAN_INTERVAL_SELECTOR,
+        vol.Optional(CONF_INTERVAL_ENTITY, default=False): bool,
     }
 )
 
@@ -296,6 +300,7 @@ class PageSubentryFlow(ConfigSubentryFlow):
                     data={
                         CONF_PAGE_ID: page_id,
                         CONF_SCAN_INTERVAL: int(user_input[CONF_SCAN_INTERVAL]),
+                        CONF_INTERVAL_ENTITY: bool(user_input.get(CONF_INTERVAL_ENTITY)),
                     },
                     unique_id=str(page_id),
                 )
@@ -337,6 +342,7 @@ class PageSubentryFlow(ConfigSubentryFlow):
                     data_updates={
                         CONF_PAGE_ID: page_id,
                         CONF_SCAN_INTERVAL: int(user_input[CONF_SCAN_INTERVAL]),
+                        CONF_INTERVAL_ENTITY: bool(user_input.get(CONF_INTERVAL_ENTITY)),
                     },
                 )
 
@@ -351,6 +357,7 @@ class PageSubentryFlow(ConfigSubentryFlow):
                     CONF_SCAN_INTERVAL: subentry.data.get(
                         CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL
                     ),
+                    CONF_INTERVAL_ENTITY: subentry.data.get(CONF_INTERVAL_ENTITY, False),
                 },
             ),
             errors=errors,

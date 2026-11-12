@@ -80,6 +80,7 @@ The C.M.I. is connected once; the API pages are added to that connection afterwa
 | API page ID | The number in parentheses in the page overview of the TA-Designer (1-1024) |
 | Name | Optional, used as the device name (default `Page <ID>`) |
 | Poll interval | Seconds between two polls of this page (default 10 s, 1-300 s) |
+| Poll interval as an entity | Adds a number entity *Poll interval* to the device of the page, e.g. to poll faster from an automation while something is going on. A change applies at once, without reloading the integration, and is kept. Also on the page card of the panel |
 
 Every page becomes its own device. Name, API page ID and poll interval can be changed later via the three-dot menu of the
 page (**Reconfigure**); the page can be removed there as well. If you change the API page ID, objects that

@@ -55,6 +55,9 @@ const en = {
   "pages.id": "Page ID {id}",
   "pages.title": "Name",
   "pages.interval": "Poll interval (seconds)",
+  "pages.interval_entity": "Poll interval as an entity",
+  "pages.interval_entity_hint":
+    "Adds a number entity for the poll interval, e.g. to poll faster from an automation.",
   "pages.objects": "Values",
   "pages.no_objects": "No values yet. Add them from the Devices tab.",
   "pages.description": "Name in Home Assistant",
@@ -207,6 +210,9 @@ const de: Record<TextKey, string> = {
   "pages.id": "Page-ID {id}",
   "pages.title": "Name",
   "pages.interval": "Abfrageintervall (Sekunden)",
+  "pages.interval_entity": "Abfrageintervall als Entity",
+  "pages.interval_entity_hint":
+    "Legt eine Zahlen-Entity für das Abfrageintervall an, z. B. um per Automation schneller abzufragen.",
   "pages.objects": "Werte",
   "pages.no_objects": "Noch keine Werte. Füge sie im Tab Geräte hinzu.",
   "pages.description": "Name in Home Assistant",

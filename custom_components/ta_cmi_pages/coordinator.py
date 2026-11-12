@@ -10,6 +10,7 @@ import logging
 import time
 from dataclasses import dataclass, replace
 from datetime import timedelta
+from typing import Any
 
 from homeassistant.config_entries import ConfigEntry, ConfigSubentry
 from homeassistant.const import CONF_SCAN_INTERVAL
@@ -47,6 +48,8 @@ class CmiRuntime:
     client: CmiClient
     coordinators: dict[str, CmiCoordinator]
     error_monitor: ErrorMonitor
+    # the entry as it was set up, apart from the poll intervals (see __init__._reload_key)
+    reload_key: Any = None
 
 
 type CmiConfigEntry = ConfigEntry[CmiRuntime]

@@ -58,11 +58,13 @@
           "data": {
             "page_id": "API page ID",
             "name": "Name",
-            "scan_interval": "Poll interval (seconds)"
+            "scan_interval": "Poll interval (seconds)",
+            "interval_entity": "Poll interval as an entity"
           },
           "data_description": {
             "page_id": "The number shown in parentheses in the page overview of the TA-Designer (1-1024).",
-            "name": "Optional. Used as the device name, defaults to \"Page <ID>\"."
+            "name": "Optional. Used as the device name, defaults to \"Page <ID>\".",
+            "interval_entity": "Adds a number entity for the poll interval, e.g. to poll faster from an automation. Changing it needs no reload."
           }
         },
         "reconfigure": {
@@ -71,10 +73,12 @@
           "data": {
             "name": "Name",
             "page_id": "API page ID",
-            "scan_interval": "Poll interval (seconds)"
+            "scan_interval": "Poll interval (seconds)",
+            "interval_entity": "Poll interval as an entity"
           },
           "data_description": {
-            "page_id": "The number shown in parentheses in the page overview of the TA-Designer (1-1024)."
+            "page_id": "The number shown in parentheses in the page overview of the TA-Designer (1-1024).",
+            "interval_entity": "Adds a number entity for the poll interval, e.g. to poll faster from an automation. Changing it needs no reload."
           }
         }
       },
@@ -108,6 +112,11 @@
     "binary_sensor": {
       "input_error": {
         "name": "{name} error"
+      }
+    },
+    "number": {
+      "scan_interval": {
+        "name": "Poll interval"
       }
     }
   }

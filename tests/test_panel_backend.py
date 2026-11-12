@@ -439,6 +439,30 @@ async def _draft(ws: Any, objects: list[dict[str, Any]], page: str | None = None
     return response["result"]["page"]
 
 
+async def test_interval_entity_is_taken_from_the_draft(
+    hass: HomeAssistant, ws: Any, entry: MockConfigEntry
+) -> None:
+    response = await ws(
+        "save_draft",
+        title="Heizung",
+        scan_interval=30,
+        interval_entity=True,
+        objects=[INPUT_VALUE],
+    )
+    page = response["result"]["page"]
+    pages = (await ws("list_pages"))["result"]
+    assert next(p for p in pages if p["id"] == page)["interval_entity"] is True
+    result = (await ws("publish_page", page=page))["result"]
+    await hass.async_block_till_done()
+    assert entry.subentries[result["id"]].data["interval_entity"] is True
+    assert er.async_get(hass).async_get_entity_id("number", DOMAIN, f"{result['id']}_scan_interval")
+    # a draft without the option turns it off again
+    await _draft(ws, [INPUT_VALUE], page=result["id"])
+    await ws("publish_page", page=result["id"])
+    await hass.async_block_till_done()
+    assert entry.subentries[result["id"]].data["interval_entity"] is False
+
+
 async def test_tree_shows_devices_groups_and_used_objects(ws: Any) -> None:
     nodes = (await ws("get_nodes"))["result"]
     assert nodes == [

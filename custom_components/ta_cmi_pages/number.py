@@ -3,14 +3,17 @@
 from __future__ import annotations
 
 from homeassistant.components.number import NumberDeviceClass, NumberEntity, NumberMode
+from homeassistant.const import CONF_SCAN_INTERVAL, EntityCategory, UnitOfTime
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .cmi.commands import duration_step, format_duration, format_number
 from .cmi.parser import ValueKind
 from .cmi.units import get_unit_info
-from .coordinator import CmiConfigEntry
-from .entity import CmiEntity, async_setup_dynamic_entities
+from .const import CONF_INTERVAL_ENTITY, MAX_SCAN_INTERVAL, MIN_SCAN_INTERVAL
+from .coordinator import CmiConfigEntry, CmiCoordinator
+from .entity import CmiEntity, async_setup_dynamic_entities, page_device_info
 
 # limits used when the form of the C.M.I. doesn't state any
 _FALLBACK_MIN = -1_000_000.0
@@ -29,6 +32,47 @@ async def async_setup_entry(
 ) -> None:
     """Set up the number entities."""
     async_setup_dynamic_entities(entry, async_add_entities, "number", CmiNumber)
+    for subentry_id, coordinator in entry.runtime_data.coordinators.items():
+        if coordinator.subentry.data.get(CONF_INTERVAL_ENTITY):
+            async_add_entities([CmiScanIntervalNumber(coordinator)], config_subentry_id=subentry_id)
+
+
+class CmiScanIntervalNumber(CoordinatorEntity[CmiCoordinator], NumberEntity):
+    """The poll interval of a page, for automations; a change needs no reload of the entry."""
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "scan_interval"
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_device_class = NumberDeviceClass.DURATION
+    _attr_native_unit_of_measurement = UnitOfTime.SECONDS
+    _attr_native_min_value = MIN_SCAN_INTERVAL
+    _attr_native_max_value = MAX_SCAN_INTERVAL
+    _attr_native_step = 1
+    _attr_mode = NumberMode.BOX
+
+    def __init__(self, coordinator: CmiCoordinator) -> None:
+        super().__init__(coordinator)
+        # not a name of an object on the page: those start with "n" and a node
+        self._attr_unique_id = f"{coordinator.subentry.subentry_id}_scan_interval"
+        self._attr_device_info = page_device_info(coordinator)
+
+    @property
+    def available(self) -> bool:
+        """Stay available while the page cannot be read: a longer interval may be the remedy."""
+        return True
+
+    @property
+    def native_value(self) -> float | None:
+        interval = self.coordinator.update_interval
+        return interval.total_seconds() if interval else None
+
+    async def async_set_native_value(self, value: float) -> None:
+        """Store the interval in the page; the update listener applies it."""
+        entry = self.coordinator.config_entry
+        subentry = entry.subentries[self.coordinator.subentry.subentry_id]
+        self.hass.config_entries.async_update_subentry(
+            entry, subentry, data={**subentry.data, CONF_SCAN_INTERVAL: int(value)}
+        )
 
 
 def _to_float(value: str | None) -> float | None:

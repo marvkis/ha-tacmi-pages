@@ -8,14 +8,18 @@ A panel shows the devices behind the C.M.I. and generates API pages from a selec
 
 from __future__ import annotations
 
-from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_USERNAME
+from datetime import timedelta
+from typing import Any
+
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_SCAN_INTERVAL, CONF_USERNAME
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.typing import ConfigType
 
 from .cmi.api import CmiClient
-from .const import DOMAIN, PLATFORMS, SUBENTRY_TYPE_PAGE
+from .const import DEFAULT_SCAN_INTERVAL, DOMAIN, PLATFORMS, SUBENTRY_TYPE_PAGE
 from .coordinator import CmiConfigEntry, CmiCoordinator, CmiRuntime, page_objects
 from .error_monitor import ErrorMonitor
 from .panel.registration import async_register_panel, async_unregister_panel
@@ -60,16 +64,50 @@ async def async_setup_entry(hass: HomeAssistant, entry: CmiConfigEntry) -> bool:
         monitor.async_add_listener(coordinator.async_update_listeners)
         await coordinator.async_config_entry_first_refresh()
         coordinators[subentry_id] = coordinator
-    entry.runtime_data = CmiRuntime(client, coordinators, monitor)
+    entry.runtime_data = CmiRuntime(client, coordinators, monitor, _reload_key(entry))
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     monitor.async_start()
     return True
 
 
+def _reload_key(entry: CmiConfigEntry) -> Any:
+    """Return what an update must change to need a reload: all but the poll intervals."""
+    return (
+        entry.title,
+        dict(entry.data),
+        dict(entry.options),
+        {
+            subentry_id: (
+                subentry.subentry_type,
+                subentry.title,
+                subentry.unique_id,
+                {key: value for key, value in subentry.data.items() if key != CONF_SCAN_INTERVAL},
+            )
+            for subentry_id, subentry in entry.subentries.items()
+        },
+    )
+
+
 async def _async_reload_on_update(hass: HomeAssistant, entry: CmiConfigEntry) -> None:
-    """Reload the entry after an update."""
-    await hass.config_entries.async_reload(entry.entry_id)
+    """Reload the entry after an update; a changed poll interval applies without one."""
+    runtime = getattr(entry, "runtime_data", None)
+    if (
+        entry.state is not ConfigEntryState.LOADED
+        or runtime is None
+        or runtime.reload_key != _reload_key(entry)
+    ):
+        await hass.config_entries.async_reload(entry.entry_id)
+        return
+    for subentry_id, coordinator in runtime.coordinators.items():
+        coordinator.subentry = entry.subentries[subentry_id]
+        interval = timedelta(
+            seconds=coordinator.subentry.data.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)
+        )
+        if coordinator.update_interval != interval:
+            coordinator.update_interval = interval
+            # the next poll is still planned with the old interval
+            await coordinator.async_request_refresh()
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: CmiConfigEntry) -> bool:

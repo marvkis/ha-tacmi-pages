@@ -233,6 +233,7 @@ async def _ws_list_pages(hass: HomeAssistant, data: PanelData, msg: dict[str, An
         vol.Required("scan_interval"): vol.All(
             int, vol.Range(min=MIN_SCAN_INTERVAL, max=MAX_SCAN_INTERVAL)
         ),
+        vol.Optional("interval_entity", default=False): bool,
         vol.Required("objects"): vol.All(
             [
                 vol.Schema(
@@ -251,7 +252,11 @@ async def _ws_list_pages(hass: HomeAssistant, data: PanelData, msg: dict[str, An
 async def _ws_save_draft(hass: HomeAssistant, data: PanelData, msg: dict[str, Any]) -> Any:
     return {
         "page": await data.publisher.async_save_draft(
-            msg.get("page"), msg["title"], msg["scan_interval"], msg["objects"]
+            msg.get("page"),
+            msg["title"],
+            msg["scan_interval"],
+            msg["objects"],
+            msg["interval_entity"],
         )
     }
 

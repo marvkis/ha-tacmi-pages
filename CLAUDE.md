@@ -90,7 +90,9 @@ tests/
   serialises requests with a lock. Entities are added with `config_subentry_id`, unique id
   `<subentry_id>_<object name>`.
 - Entry changes (subentry add/remove/reconfigure, credentials) reload the entry through an update
-  listener; therefore flows use `async_update_and_abort`, never `async_update_reload_and_abort`.
+  listener; therefore flows use `async_update_and_abort`, never `async_update_reload_and_abort`. A change of nothing but
+  poll intervals (`__init__._reload_key`) is applied to the coordinators without a reload, so the number entity of the option
+  `interval_entity` can write the interval into the subentry, which stays the only place it is kept.
 - Panel: a new menu entry of a device is added in `cmi.addressing.OBJECT_CLASSES`; a class without data points is shown but
   cannot be opened, a class with `is_folder` lists the classes that name it as `parent`. The values of a function
   depend on its type, so they come from its menu pages (`cmi.menu.parse_function_page`) and are named by their address
