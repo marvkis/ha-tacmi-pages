@@ -178,7 +178,7 @@ every object must be structured like this:
 |---|---|
 | Number (with/without unit), read-only | `sensor` (device class derived from the unit, e.g. °C, kWh, bar) |
 | Number, changeable | `number` (min/max/step taken from the C.M.I.) |
-| ON/OFF (`ON`/`EIN`/`OFF`/`AUS`), read-only | `binary_sensor` |
+| ON/OFF (`ON`/`EIN`/`OFF`/`AUS`) or Yes/No (`Yes`/`Ja`/`No`/`Nein`), read-only | `binary_sensor` |
 | ON/OFF, changeable, and push buttons | `switch` |
 | Selection field (e.g. operating mode), changeable | `select` |
 | Time of day, read-only | `sensor` (text `HH:MM`) |
@@ -189,6 +189,10 @@ every object must be structured like this:
 
 New objects on the API page appear as new entities on the next polling cycle. If an object disappears,
 its entity becomes *unavailable*.
+
+A changeable Yes/No field stays a `select`. Read-only Yes/No values were text sensors in earlier versions:
+on a generated page, publishing it again removes the old sensor; on a page of the TA-Designer the old sensor stays
+*unavailable* and can be deleted.
 
 ## Scope and other integrations
 

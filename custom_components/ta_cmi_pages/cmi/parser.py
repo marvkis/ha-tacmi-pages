@@ -136,6 +136,9 @@ class CmiEntry:
 # --------------------------------------------------------------------------
 
 
+_YES_NO = {"Yes": True, "Ja": True, "No": False, "Nein": False}
+
+
 def classify_value(
     text: str,
 ) -> tuple[ValueKind, bool | float | int | str, str | None]:
@@ -336,6 +339,10 @@ def parse_page(html: str) -> list[ParsedEntry]:
             # special state to indicate the value currently cannot be retrieved
             continue
         kind, value, unit = classify_value(value_text)
+        if raw.field_type is FieldType.READ_ONLY and value_text.strip() in _YES_NO:
+            # a state like "Timeout" of a CORA device; a changeable one stays a selection, as its
+            # options are not known to be 0 and 1
+            kind, value = ValueKind.SWITCH, _YES_NO[value_text.strip()]
         entries.append(
             ParsedEntry(
                 short_name=short_name,

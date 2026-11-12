@@ -13,6 +13,8 @@ import sys
 import types
 from datetime import time
 
+import pytest
+
 _PKG_DIR = pathlib.Path(__file__).resolve().parents[1] / "custom_components/ta_cmi_pages/cmi"
 _pkg = types.ModuleType("cmi_pure")
 _pkg.__path__ = [str(_PKG_DIR)]
@@ -273,3 +275,18 @@ def test_unit_table_is_nfc_and_uses_known_special_characters():
     for key, info in units._UNITS.items():
         assert unicodedata.normalize("NFC", key) == key
         assert set(filter(lambda c: ord(c) > 127, key + (info.unit or ""))) <= allowed
+
+
+@pytest.mark.parametrize(
+    ("text", "value"), [("Yes", True), ("Ja", True), ("No", False), ("Nein", False)]
+)
+def test_read_only_yes_no_is_on_off(text: str, value: bool) -> None:
+    # the output "Timeout" of a CORA device
+    entry = parser.parse_page(f'<div id="pos0">timeout Timeout: {text}</div>')[0]
+    assert (entry.kind, entry.value) == (VK.SWITCH, value)
+    assert parser.CmiEntry(entry).platform == "binary_sensor"
+
+
+def test_changeable_yes_no_stays_text() -> None:
+    entry = parser.parse_page('<div id="pos0" class="changex2" adresse="1">auto Auto: Ja</div>')[0]
+    assert (entry.kind, entry.value) == (VK.TEXT, "Ja")
