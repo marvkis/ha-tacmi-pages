@@ -18,6 +18,8 @@ SUBENTRY_TYPE_PAGE = "page"
 CONF_MANAGED = "managed"
 # option of a page: its poll interval is a number entity as well, changed without a reload
 CONF_INTERVAL_ENTITY = "interval_entity"
+# option of a C.M.I.: the devices whose page "Meldungen" is polled, as {node: device type}
+CONF_MESSAGE_NODES = "message_nodes"
 CONF_OBJECTS = "objects"
 
 # Highest page ID: generated pages are numbered downwards from it, far from the IDs of pages of
@@ -41,6 +43,8 @@ CHANGER_RETRY_INTERVAL = 600  # seconds
 
 # how often the error marks of the lists are read, for bus inputs whose entities depend on them
 ERROR_MONITOR_SECONDS = 60
+# how often the page "Meldungen" of a device is read
+MESSAGES_SCAN_SECONDS = 60
 
 # An action that is only held while pressed: the menu sends 1 and, on release, 0. A press in Home
 # Assistant has no duration, so it holds it this long.

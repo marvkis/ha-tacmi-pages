@@ -22,6 +22,8 @@ export interface DeviceNode {
   serial: string | null;
   changed: boolean;
   credentials: Record<Level, boolean>;
+  /** its page "Meldungen" is polled, with entities in Home Assistant */
+  messages: boolean;
 }
 
 export interface Group {
@@ -254,6 +256,14 @@ export const setCredentials = (
   level: Level,
   password: string | null,
 ) => call<null>(hass, "set_credentials", { entry_id, node, level, password });
+
+export const setMessageMonitoring = (
+  hass: Hass,
+  entry_id: string,
+  node: number,
+  enabled: boolean,
+) =>
+  call<null>(hass, "set_message_monitoring", { entry_id, node, enabled });
 
 export const listPages = (hass: Hass, entry_id: string) =>
   call<Page[]>(hass, "list_pages", { entry_id });

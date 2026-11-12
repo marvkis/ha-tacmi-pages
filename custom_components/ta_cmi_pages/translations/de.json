@@ -112,11 +112,22 @@
     "binary_sensor": {
       "input_error": {
         "name": "{name} Fehler"
+      },
+      "messages_active": {
+        "name": "Meldungen vorhanden"
       }
     },
     "number": {
       "scan_interval": {
         "name": "Abfrageintervall"
+      }
+    },
+    "sensor": {
+      "message_count": {
+        "name": "Anzahl Meldungen"
+      },
+      "messages": {
+        "name": "Meldungen"
       }
     }
   }

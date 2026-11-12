@@ -8,7 +8,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import timedelta
 from typing import Any
 
@@ -50,6 +50,8 @@ class CmiRuntime:
     error_monitor: ErrorMonitor
     # the entry as it was set up, apart from the poll intervals (see __init__._reload_key)
     reload_key: Any = None
+    # coordinators of the page "Meldungen" by node (messages.MessageCoordinator)
+    messages: dict[int, Any] = field(default_factory=dict)
 
 
 type CmiConfigEntry = ConfigEntry[CmiRuntime]

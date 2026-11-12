@@ -22,6 +22,7 @@ from .cmi.api import CmiClient
 from .const import DEFAULT_SCAN_INTERVAL, DOMAIN, PLATFORMS, SUBENTRY_TYPE_PAGE
 from .coordinator import CmiConfigEntry, CmiCoordinator, CmiRuntime, page_objects
 from .error_monitor import ErrorMonitor
+from .messages import MessageCoordinator, message_nodes
 from .panel.registration import async_register_panel, async_unregister_panel
 from .panel.websocket_api import async_register_commands, async_remove_panel_data
 
@@ -64,7 +65,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: CmiConfigEntry) -> bool:
         monitor.async_add_listener(coordinator.async_update_listeners)
         await coordinator.async_config_entry_first_refresh()
         coordinators[subentry_id] = coordinator
-    entry.runtime_data = CmiRuntime(client, coordinators, monitor, _reload_key(entry))
+    messages = {
+        node: MessageCoordinator(hass, entry, client, node, device_type)
+        for node, device_type in message_nodes(entry).items()
+    }
+    for coordinator in messages.values():
+        # a device that cannot be read only leaves its entities unavailable
+        await coordinator.async_refresh()
+    entry.runtime_data = CmiRuntime(client, coordinators, monitor, _reload_key(entry), messages)
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     monitor.async_start()

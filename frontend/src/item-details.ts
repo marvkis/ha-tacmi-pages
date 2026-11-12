@@ -15,6 +15,7 @@ import {
   refreshNode,
   sameObject,
   setCredentials,
+  setMessageMonitoring,
   workingCopy,
   type Details,
   type DeviceNode,
@@ -836,6 +837,8 @@ export class NodeDetails extends LitElement {
   };
   @state() private _errors: Partial<Record<Level, string>> = {};
   @state() private _busy = false;
+  @state() private _messages = false;
+  @state() private _messagesError: string | null = null;
 
   private get _t() {
     return translator(this.hass.language);
@@ -843,9 +846,24 @@ export class NodeDetails extends LitElement {
 
   protected override willUpdate(changed: Map<string, unknown>): void {
     if (changed.has("node")) {
+      this._messages = this.node.messages;
+      this._messagesError = null;
       this._stored = { ...this.node.credentials };
       this._passwords = {};
       this._errors = {};
+    }
+  }
+
+  private async _setMessages(enabled: boolean): Promise<void> {
+    this._busy = true;
+    this._messagesError = null;
+    try {
+      await setMessageMonitoring(this.hass, this.entryId, this.node.node, enabled);
+      this._messages = enabled;
+    } catch (err) {
+      this._messagesError = errorText(this._t, err);
+    } finally {
+      this._busy = false;
     }
   }
 
@@ -950,10 +968,27 @@ export class NodeDetails extends LitElement {
         <dt>${t("node.type")}</dt>
         <dd>${node.type}</dd>
         <dt>${t("node.version")}</dt>
-        <dd>${node.version ?? "–"}</dd>
-        <dt>${t("node.serial")}</dt>
-        <dd>${node.serial ?? "–"}</dd>
+        <dd title=${node.serial ? t("node.serial_tooltip", { serial: node.serial }) : ""}>
+          ${node.version ?? "–"}
+        </dd>
       </dl>
+      ${node.supported
+        ? html`<h3>${t("node.messages")}</h3>
+            <label class="check">
+              <input
+                type="checkbox"
+                .checked=${this._messages}
+                ?disabled=${this._busy}
+                @change=${(event: Event) =>
+                  void this._setMessages((event.target as HTMLInputElement).checked)}
+              />
+              ${t("node.messages_monitor")}
+            </label>
+            <p class="muted small">${t("node.messages_hint")}</p>
+            ${this._messagesError
+              ? html`<div class="error small">${this._messagesError}</div>`
+              : nothing}`
+        : nothing}
       ${node.supported
         ? html`<h3>${t("node.credentials")}</h3>
             <p class="muted small">${t("node.credentials_hint")}</p>

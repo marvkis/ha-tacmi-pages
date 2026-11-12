@@ -826,3 +826,26 @@ def test_changer_current_value() -> None:
     assert parser.parse_changer_page(number, "x").current == "2.5"
     read_only = '<input type="hidden" value="0A000040500000" name="changeadrx2" id="changeadr">'
     assert parser.parse_changer_page(read_only, "x") is None
+
+
+# the page "Meldungen" of the lab UVR610, whose bus inputs have no source
+MESSAGES = (
+    ' <div class="HEADLINE">Meldungen</div><div class="HEADLINE_M">CAN-Analogeingänge</div>'
+    '<div class="BOX BOX_BUS_IN BOX_ERR"><div class="bez">1: Überschuß PV</div><div class="val">'
+    '<div>0</div></div></div>\n<div class="BOX BOX_BUS_IN BOX_ERR"><div class="bez">2: T.Außen'
+    '</div><div class="val"><div>0</div></div></div>\n'
+    '<div class="HEADLINE_M">CAN-Digitaleingänge</div>'
+    '<div class="BOX BOX_BUS_IN BOX_ERR"><div class="bez">1: Freigabe 1</div><div class="val">'
+    "<div>OFF</div></div></div>\n"
+)
+
+
+def test_parse_message_page() -> None:
+    messages = menu.parse_message_page(MESSAGES)
+    assert [(m.group, m.number, m.name, m.value) for m in messages] == [
+        ("CAN-Analogeingänge", 1, "Überschuß PV", "0"),
+        ("CAN-Analogeingänge", 2, "T.Außen", "0"),
+        ("CAN-Digitaleingänge", 1, "Freigabe 1", "OFF"),
+    ]
+    assert str(messages[0]) == "CAN-Analogeingänge 1: Überschuß PV"
+    assert menu.parse_message_page(' <div class="HEADLINE">Meldungen</div>') == []

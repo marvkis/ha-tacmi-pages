@@ -579,6 +579,7 @@ export class TreeView extends LitElement {
     return html`<li>
       <button
         class="item depth1 ${selected ? "selected" : ""}"
+        title=${node.serial ? t("node.serial_tooltip", { serial: node.serial }) : ""}
         aria-expanded=${open ? "true" : "false"}
         @click=${() => this._nodeClicked(entryId, node)}
       >
@@ -587,7 +588,6 @@ export class TreeView extends LitElement {
         ${this._dot(this._exported.has(key))}
         <span class="value muted small">
           ${node.version ? `v${node.version}` : ""}
-          ${node.serial ? ` · ${node.serial}` : ""}
           ${node.supported ? "" : t("tree.no_menu")}
         </span>
         ${node.changed

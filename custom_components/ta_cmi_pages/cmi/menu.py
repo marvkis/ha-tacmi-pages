@@ -166,6 +166,8 @@ class ListRow:
     has_error: bool = False
     # page code of a row that leads to a further page
     target: str | None = None
+    # the heading (HEADLINE_M) above the row, on a page that groups its rows
+    group: str | None = None
 
     @property
     def used(self) -> bool:
@@ -180,7 +182,8 @@ class _ListParser(_ClassTreeParser):
         self._current: ListRow | None = None
         self._capture: list[str] | None = None
         self._capture_depth = 0
-        self._capture_is_name = False
+        self._capture_kind = "value"
+        self._group: str | None = None
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         in_value_column = self.has_open("val")
@@ -188,24 +191,28 @@ class _ListParser(_ClassTreeParser):
         if tag != "div" or self._capture is not None:
             return
         classes = self.stack[-1]
-        if "BOX" in classes:
+        if "HEADLINE_M" in classes:
+            self._current = None
+            self._start_capture("group")
+        elif "BOX" in classes:
             self._current = ListRow(
                 None,
                 "",
                 is_pair=any(c.endswith("_MIX") for c in classes),
                 has_error="BOX_ERR" in classes,
                 target=(dict(attrs).get("fadresse") or "").lower() or None,
+                group=self._group,
             )
             self.rows.append(self._current)
         elif self._current is not None and "bez" in classes:
-            self._start_capture(is_name=True)
+            self._start_capture("name")
         elif self._current is not None and in_value_column:
-            self._start_capture(is_name=False)
+            self._start_capture("value")
 
-    def _start_capture(self, *, is_name: bool) -> None:
+    def _start_capture(self, kind: str) -> None:
         self._capture = []
         self._capture_depth = len(self.stack)
-        self._capture_is_name = is_name
+        self._capture_kind = kind
 
     def handle_endtag(self, tag: str) -> None:
         if self._capture is not None and len(self.stack) == self._capture_depth:
@@ -217,10 +224,14 @@ class _ListParser(_ClassTreeParser):
             self._capture.append(data)
 
     def _finish_capture(self) -> None:
-        assert self._current is not None
         assert self._capture is not None
         text = _clean("".join(self._capture))
-        if self._capture_is_name:
+        if self._capture_kind == "group":
+            self._group = text or None
+            self._capture = None
+            return
+        assert self._current is not None
+        if self._capture_kind == "name":
             match = _ROW_NAME_RE.fullmatch(text)
             if match:
                 self._current.number = int(match.group(1))
@@ -238,6 +249,37 @@ def parse_list_page(html: str) -> list[ListRow]:
     parser.feed(html)
     parser.close()
     return parser.rows
+
+
+@dataclass(frozen=True, slots=True)
+class Message:
+    """A row of the page "Meldungen" of a device: an object the controller reports."""
+
+    group: str
+    number: int | None
+    name: str
+    value: str
+
+    def as_dict(self) -> dict[str, str | int | None]:
+        """Return it for the attributes of an entity."""
+        return {"group": self.group, "number": self.number, "name": self.name, "value": self.value}
+
+    def __str__(self) -> str:
+        number = f"{self.number}: " if self.number is not None else ""
+        return f"{self.group} {number}{self.name}".strip()
+
+
+def parse_message_page(html: str) -> list[Message]:
+    """Parse the page "Meldungen" (``<NN>065800``): rows of a list page under group headings.
+
+    On the lab controller it shows the bus inputs whose source is missing; without any message only
+    its heading is left.
+    """
+    return [
+        Message(row.group or "", row.number, row.name, row.values[0] if row.values else "")
+        for row in parse_list_page(html)
+        if row.name
+    ]
 
 
 @dataclass(frozen=True, slots=True)

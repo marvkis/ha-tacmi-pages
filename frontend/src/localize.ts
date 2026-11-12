@@ -36,7 +36,11 @@ const en = {
   "node.title": "Device",
   "node.type": "Type",
   "node.version": "Version",
-  "node.serial": "Serial number",
+  "node.serial_tooltip": "Serial number: {serial}",
+  "node.messages": "Messages",
+  "node.messages_monitor": "Monitor the messages of this device",
+  "node.messages_hint":
+    "Reads the page \"Meldungen\" of the device every minute and adds a device in Home Assistant with three entities: whether there are messages, how many, and a summary with the list as an attribute. Saving reloads the integration.",
   "node.credentials": "User level passwords",
   "node.credentials_hint":
     "Optional. They give access to the settings pages of the controller. User level “Anwender” has no password. Stored unencrypted in Home Assistant.",
@@ -191,7 +195,11 @@ const de: Record<TextKey, string> = {
   "node.title": "Gerät",
   "node.type": "Typ",
   "node.version": "Version",
-  "node.serial": "Seriennummer",
+  "node.serial_tooltip": "Seriennummer: {serial}",
+  "node.messages": "Meldungen",
+  "node.messages_monitor": "Meldungen dieses Geräts überwachen",
+  "node.messages_hint":
+    "Liest jede Minute die Seite „Meldungen“ des Geräts und legt in Home Assistant ein Gerät mit drei Entities an: ob es Meldungen gibt, wie viele, und eine Zusammenfassung mit der Liste als Attribut. Das Speichern lädt die Integration neu.",
   "node.credentials": "Passwörter der Benutzerebenen",
   "node.credentials_hint":
     "Optional. Sie geben Zugriff auf die Einstellungsseiten des Reglers. Die Ebene „Anwender“ hat kein Passwort. Die Speicherung in Home Assistant erfolgt unverschlüsselt.",

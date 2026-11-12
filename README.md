@@ -120,6 +120,13 @@ Good to know:
 - **Optional passwords per device:** the inputs and parameters of a function need the Fachmann or Experte password of
   the controller, and with it the panel also shows the full settings of an object. Everything else works without them.
   They are stored unencrypted in Home Assistant, in the same way as the C.M.I. credentials.
+- **Messages of a device:** in the details of a device, **Monitor the messages of this device** reads its page
+  *Meldungen* every minute. A device *<type> CAN <ID>* appears in Home Assistant with three entities: *Messages present*
+  (problem), *Number of messages*, and *Messages* with a summary as its state and the full list (group, number, name, value)
+  in the attribute `messages`. On the test controller the page lists the bus inputs whose source is missing. Acknowledging a
+  message is not supported yet. Turning it off removes the device.
+- The serial number of a device is only shown as a tooltip (on the device in the tree and on its version), so that it does
+  not end up in screenshots.
 - The parameters of many functions have further pages, such as a heating curve, shown below **Parameters** in the tree.
 - A **time program** (function type *Schaltuhr*) has one line per group of values: the days of the week as switches and each time
   window as a begin and end time, or the whole program. Home Assistant cannot show the time 24:00, so such an entity is

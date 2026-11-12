@@ -60,6 +60,14 @@ FUNCTION_LIST = (
     '2: Heizkreis</div></div><div class="BOX BOX_FKT" fadresse="0a025c01"><div class="bez">'
     "Neue Funktion</div></div>"
 )
+# the page "Meldungen" of the lab UVR610
+MESSAGES = (
+    '<div class="HEADLINE">Meldungen</div><div class="HEADLINE_M">CAN-Analogeingänge</div>'
+    '<div class="BOX BOX_BUS_IN BOX_ERR"><div class="bez">1: Überschuß PV</div><div class="val">'
+    '<div>0</div></div></div><div class="HEADLINE_M">DL-Eingang</div><div class="BOX BOX_BUS_IN'
+    ' BOX_ERR"><div class="bez">1: T.Zirkulation RL 1</div><div class="val"><div>0</div>'
+    "</div></div>"
+)
 # CORA device 1 as on the lab UVR610: only the first output names its address
 CORA_LIST = (
     '<div class="HEADLINE">CORA-Geräte</div><div class="BOX BOX_FKT"><div class="bez">1: -----'
@@ -170,6 +178,8 @@ class FakeCmi:
         self.files = {"1.CGI": b"t <div>hk1 Designer: \r\nc o c 10020500A91\r\nt </div>\r\n."}
         self.version = _version()
         self.upload_fails = False
+        self.messages = MESSAGES
+        self.messages_fail = False
         # how many of the next uploads arrive cut short, as one that overlaps another request
         self.uploads_cut_short = 0
         self.can_input_error = True
@@ -217,6 +227,8 @@ class FakeCmi:
 
     async def _menu(self, method: str, url: Any, data: Any) -> Any:
         code = url.query["pagex2"]
+        if code == "0a065800" and self.messages_fail:
+            raise aiohttp.ClientError("reading the messages failed")
         if code == "0a205800":
             self.can_input_list_reads += 1
             if self.can_input_list_fails:
@@ -227,6 +239,7 @@ class FakeCmi:
         pages = {
             "0a005800": MAIN_MENU,
             "0a0b5800": self.version,
+            "0a065800": self.messages,
             "0a025800": INPUTS,
             "0a035800": FIXED_VALUES,
             "0a055800": FUNCTION_LIST,
@@ -474,6 +487,7 @@ async def test_tree_shows_devices_groups_and_used_objects(ws: Any) -> None:
             "serial": "UVR610-000000",
             "changed": False,
             "credentials": {"fachmann": False, "experte": False},
+            "messages": False,
         }
     ]
     groups = (await ws("get_groups", node=10))["result"]
@@ -771,6 +785,88 @@ async def test_helper_page_never_takes_a_used_id(ws: Any, fake_cmi: FakeCmi) -> 
     foreign = fake_cmi.files[f"{MAX_PAGE_ID}.CGI"]
     assert (await ws("get_function_types", node=10))["success"]
     assert fake_cmi.files[f"{MAX_PAGE_ID}.CGI"] == foreign
+
+
+async def _monitored_entities(hass: HomeAssistant, entry: MockConfigEntry) -> dict[str, Any]:
+    registry = er.async_get(hass)
+    ids = {
+        key: registry.async_get_entity_id(platform, DOMAIN, f"{entry.entry_id}_node10_{key}")
+        for platform, key in (
+            ("binary_sensor", "messages_active"),
+            ("sensor", "message_count"),
+            ("sensor", "messages"),
+        )
+    }
+    return {
+        key: hass.states.get(entity_id) if entity_id else None for key, entity_id in ids.items()
+    }
+
+
+async def test_messages_of_a_device_can_be_monitored(
+    hass: HomeAssistant, ws: Any, fake_cmi: FakeCmi, entry: MockConfigEntry
+) -> None:
+    assert (await ws("get_nodes"))["result"][0]["messages"] is False
+    assert all(state is None for state in (await _monitored_entities(hass, entry)).values())
+
+    assert (await ws("set_message_monitoring", node=10, enabled=True))["success"]
+    await hass.async_block_till_done()
+    assert entry.options["message_nodes"] == {"10": "UVR610"}
+    states = await _monitored_entities(hass, entry)
+    assert states["messages_active"].state == "on"
+    assert states["message_count"].state == "2"
+    assert states["messages"].state == (
+        "CAN-Analogeingänge 1: Überschuß PV; DL-Eingang 1: T.Zirkulation RL 1"
+    )
+    assert states["messages"].attributes["messages"][1] == {
+        "group": "DL-Eingang",
+        "number": 1,
+        "name": "T.Zirkulation RL 1",
+        "value": "0",
+    }
+    device = dr.async_get(hass).async_get_device_by_identifier(
+        (DOMAIN, f"{entry.entry_id}_node10"), entry.entry_id
+    )
+    assert device.name == "UVR610 CAN 10"
+    assert (await ws("get_nodes"))["result"][0]["messages"] is True
+
+    # the options flow keeps the devices
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    await hass.config_entries.options.async_configure(result["flow_id"], {"use_helper_page": False})
+    await hass.async_block_till_done()
+    assert entry.options["message_nodes"] == {"10": "UVR610"}
+
+    assert (await ws("set_message_monitoring", node=10, enabled=False))["success"]
+    await hass.async_block_till_done()
+    assert entry.options["message_nodes"] == {}
+    # device and entities are gone
+    assert all(state is None for state in (await _monitored_entities(hass, entry)).values())
+    assert (
+        dr.async_get(hass).async_get_device_by_identifier(
+            (DOMAIN, f"{entry.entry_id}_node10"), entry.entry_id
+        )
+        is None
+    )
+
+
+async def test_no_messages_and_an_unreadable_page(
+    hass: HomeAssistant, ws: Any, fake_cmi: FakeCmi, entry: MockConfigEntry
+) -> None:
+    fake_cmi.messages = '<div class="HEADLINE">Meldungen</div>'
+    await ws("set_message_monitoring", node=10, enabled=True)
+    await hass.async_block_till_done()
+    states = await _monitored_entities(hass, entry)
+    assert states["messages_active"].state == "off"
+    assert states["message_count"].state == "0"
+
+    fake_cmi.messages_fail = True
+    await entry.runtime_data.messages[10].async_refresh()
+    await hass.async_block_till_done()
+    assert (await _monitored_entities(hass, entry))["messages_active"].state == "unavailable"
+
+
+async def test_monitoring_an_unknown_device(ws: Any) -> None:
+    response = await ws("set_message_monitoring", node=33, enabled=True)
+    assert response["error"]["code"] == "not_found"
 
 
 async def test_option_keeps_the_panel_off_the_sd_card(
@@ -1473,6 +1569,7 @@ _COMMAND_SAMPLES: dict[str, dict[str, Any]] = {
     "discard_draft": {"entry_id": None, "page": "draft"},
     "publish_page": {"entry_id": None, "page": "draft"},
     "delete_page": {"entry_id": None, "page": "draft"},
+    "set_message_monitoring": {"entry_id": None, "node": 10, "enabled": False},
 }
 
 

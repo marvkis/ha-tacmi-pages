@@ -37,6 +37,7 @@ custom_components/ta_cmi_pages/
   const.py          constants of the integration
   coordinator.py    DataUpdateCoordinator: polling, changer cache, optimistic updates
   error_monitor.py  reads the error marks of bus inputs from the list pages, only if a page needs them
+  messages.py       polls the page "Meldungen" of the devices chosen in the panel (option `message_nodes`)
   entity.py         shared base entity
   <platform>.py     binary_sensor, button, number, select, sensor, switch, time
   cmi/              library for the C.M.I., used by the integration and the panel - NO Home Assistant imports
@@ -209,5 +210,9 @@ component symlinked in, plus a fake C.M.I. See `../ha-dev/README.md`. Restart HA
   list pages. That the mark goes away with a working source is not verified: the test setup has none. Whether a sensor error on a
   physical input sets it as well is not known. The setting for the substitute value of DL inputs (`2114`) is an assumption.
 - The file of a generated page stays on the SD card when its subentry is deleted through the integration card.
+- Messages: the page "Meldungen" was only seen with bus inputs whose source is missing. How a message of the message function
+  (Meldung/Warnung/Störung) looks there and how it is acknowledged is unknown, so acknowledging is not implemented.
+  `INCLUDE/agx2.cgi?nodex2=<NN>` (time; a message flag; output states) is not used.
+- The options flow keeps the options the panel sets (`message_nodes`); a new option of the panel must survive it as well.
 - CORA devices: pages and addresses were checked on the lab UVR610 with all 11 types, but none was connected, so the values
   of their outputs were matched by unit and order only. Their inputs and parameters use the rules of a function.

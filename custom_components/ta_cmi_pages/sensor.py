@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from homeassistant.components.sensor import SensorEntity
+from typing import Any
+
+from homeassistant.components.sensor import SensorEntity, SensorStateClass
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
@@ -11,6 +13,7 @@ from .cmi.parser import ValueKind
 from .cmi.units import MEASUREMENT, get_unit_info
 from .coordinator import CmiConfigEntry
 from .entity import CmiEntity, async_setup_dynamic_entities
+from .messages import MessageCoordinator, MessageEntity, summary
 
 # read-only platform, the coordinator does the polling
 PARALLEL_UPDATES = 0
@@ -23,6 +26,36 @@ async def async_setup_entry(
 ) -> None:
     """Set up the sensors."""
     async_setup_dynamic_entities(entry, async_add_entities, "sensor", CmiSensor)
+    for coordinator in entry.runtime_data.messages.values():
+        async_add_entities([CmiMessageCount(coordinator), CmiMessageSummary(coordinator)])
+
+
+class CmiMessageCount(MessageEntity, SensorEntity):
+    """How many rows the page "Meldungen" of a device has."""
+
+    _attr_state_class = SensorStateClass.MEASUREMENT
+
+    def __init__(self, coordinator: MessageCoordinator) -> None:
+        super().__init__(coordinator, "message_count")
+
+    @property
+    def native_value(self) -> int:
+        return len(self.messages)
+
+
+class CmiMessageSummary(MessageEntity, SensorEntity):
+    """All messages of a device in one line; the full list is an attribute."""
+
+    def __init__(self, coordinator: MessageCoordinator) -> None:
+        super().__init__(coordinator, "messages")
+
+    @property
+    def native_value(self) -> str:
+        return summary(self.messages)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return {"messages": [message.as_dict() for message in self.messages]}
 
 
 class CmiSensor(CmiEntity, SensorEntity):

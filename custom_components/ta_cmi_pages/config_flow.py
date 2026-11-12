@@ -263,8 +263,9 @@ class CmiOptionsFlow(OptionsFlow):
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Choose whether the panel may use a helper page."""
         if user_input is not None:
-            # the update listener of the entry reloads it
-            return self.async_create_entry(data=user_input)
+            # the update listener of the entry reloads it; options of the panel, like the devices
+            # whose messages are polled, stay as they are
+            return self.async_create_entry(data={**self.config_entry.options, **user_input})
         return self.async_show_form(
             step_id="init",
             data_schema=vol.Schema(

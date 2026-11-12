@@ -12,11 +12,13 @@ from homeassistant.components.websocket_api import ActiveConnection
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_HOST
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import device_registry as dr
 from homeassistant.util.hass_dict import HassKey
 
 from ..cmi.addressing import FUNCTION_CLASS
 from ..cmi.api import CmiAuthError, CmiConnectionError
 from ..const import (
+    CONF_MESSAGE_NODES,
     CONF_USE_HELPER_PAGE,
     DEFAULT_USE_HELPER_PAGE,
     DOMAIN,
@@ -131,7 +133,42 @@ def _ws_list_cmis(hass: HomeAssistant, connection: ActiveConnection, msg: dict[s
 
 @_entry_command("get_nodes", {})
 async def _ws_get_nodes(hass: HomeAssistant, data: PanelData, msg: dict[str, Any]) -> Any:
-    return await data.catalog.async_get_nodes()
+    entry = hass.config_entries.async_get_entry(msg["entry_id"])
+    assert entry is not None
+    monitored = entry.options.get(CONF_MESSAGE_NODES, {})
+    return [
+        {**node, "messages": str(node["node"]) in monitored}
+        for node in await data.catalog.async_get_nodes()
+    ]
+
+
+@_entry_command(
+    "set_message_monitoring", {vol.Required("node"): int, vol.Required("enabled"): bool}
+)
+async def _ws_set_message_monitoring(
+    hass: HomeAssistant, data: PanelData, msg: dict[str, Any]
+) -> Any:
+    """Poll the page "Meldungen" of a device, or stop it; the entry reloads with its entities."""
+    entry = hass.config_entries.async_get_entry(msg["entry_id"])
+    assert entry is not None
+    node = next((n for n in await data.catalog.async_get_nodes() if n["node"] == msg["node"]), None)
+    if node is None:
+        raise CmiItemNotFound(f"node {msg['node']}")
+    monitored = dict(entry.options.get(CONF_MESSAGE_NODES, {}))
+    if msg["enabled"]:
+        monitored[str(msg["node"])] = node["type"]
+    else:
+        monitored.pop(str(msg["node"]), None)
+        # its entities would stay behind without a source
+        registry = dr.async_get(hass)
+        device = registry.async_get_device_by_identifier(
+            (DOMAIN, f"{entry.entry_id}_node{msg['node']}"), entry.entry_id
+        )
+        if device is not None:
+            registry.async_update_device(device.id, remove_config_entry_id=entry.entry_id)
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, CONF_MESSAGE_NODES: monitored}
+    )
 
 
 @_entry_command("get_groups", {vol.Required("node"): int, vol.Optional("parent"): str})
@@ -295,5 +332,6 @@ def async_register_commands(hass: HomeAssistant) -> None:
         _ws_discard_draft,
         _ws_publish_page,
         _ws_delete_page,
+        _ws_set_message_monitoring,
     ):
         websocket_api.async_register_command(hass, command)

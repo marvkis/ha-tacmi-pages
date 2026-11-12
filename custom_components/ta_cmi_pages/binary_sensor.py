@@ -10,6 +10,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from .cmi.addressing import ON_ERROR_STATUS, PageObject
 from .coordinator import CmiConfigEntry, CmiCoordinator
 from .entity import CmiEntity, async_setup_dynamic_entities, page_device_info
+from .messages import MessageCoordinator, MessageEntity
 
 # read-only platform, the coordinator does the polling
 PARALLEL_UPDATES = 0
@@ -22,6 +23,9 @@ async def async_setup_entry(
 ) -> None:
     """Set up the binary sensors."""
     async_setup_dynamic_entities(entry, async_add_entities, "binary_sensor", CmiBinarySensor)
+    async_add_entities(
+        CmiMessagesActive(coordinator) for coordinator in entry.runtime_data.messages.values()
+    )
     for subentry_id, coordinator in entry.runtime_data.coordinators.items():
         status = [
             CmiErrorStatus(coordinator, obj)
@@ -69,3 +73,16 @@ class CmiErrorStatus(CoordinatorEntity[CmiCoordinator], BinarySensorEntity):
         """Return True while the controller reports an error."""
         monitor = self.coordinator.error_monitor
         return monitor is not None and monitor.has_error(self._object)
+
+
+class CmiMessagesActive(MessageEntity, BinarySensorEntity):
+    """Whether the device reports anything on its page "Meldungen"."""
+
+    _attr_device_class = BinarySensorDeviceClass.PROBLEM
+
+    def __init__(self, coordinator: MessageCoordinator) -> None:
+        super().__init__(coordinator, "messages_active")
+
+    @property
+    def is_on(self) -> bool:
+        return bool(self.messages)

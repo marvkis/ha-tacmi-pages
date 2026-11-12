@@ -27,6 +27,8 @@ SUBSTITUTE_SUFFIX = "__sub"
 _PAGE_TYPE_MENU = 0x5800
 MENU_MAIN = 0x00
 MENU_VERSION = 0x0B
+# the page "Meldungen": what the controller reports at the moment
+MENU_MESSAGES = 0x06
 
 
 @dataclass(frozen=True, slots=True)
