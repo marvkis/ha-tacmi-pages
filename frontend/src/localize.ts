@@ -124,6 +124,7 @@ const en = {
     "These are 17 values. A time program rarely changes, so a long poll interval is enough for this page.",
   "point.function_day": "Day {number}",
   "point.function_action": "Action {number}",
+  "point.function_switch": "Switch {number}",
   "point.system_value": "Field {number}",
   "class.system": "System values",
   "point.function_input": "Input {number}",
@@ -284,6 +285,7 @@ const de: Record<TextKey, string> = {
     "Das sind 17 Werte. Ein Zeitprogramm ändert sich selten, für diese Page reicht ein langes Abfrageintervall.",
   "point.function_day": "Tag {number}",
   "point.function_action": "Aktion {number}",
+  "point.function_switch": "Schalter {number}",
   "point.system_value": "Feld {number}",
   "class.system": "Systemwerte",
   "point.function_input": "Eingang {number}",
@@ -346,7 +348,7 @@ export function pointLabel(
   if (objectClass === "system") {
     return t("point.system_value", { number: point.slice(1) });
   }
-  const functionPoint = /^([iopdat])(.+)$/.exec(point);
+  const functionPoint = /^([iopdatb])(.+)$/.exec(point);
   if ((objectClass === "function" || objectClass === "cora") && functionPoint) {
     const kinds: Record<string, TextKey> = {
       i: "point.function_input",
@@ -355,6 +357,7 @@ export function pointLabel(
       d: "point.function_day",
       a: "point.function_action",
       t: "point.function_action",
+      b: "point.function_switch",
     };
     return t(kinds[functionPoint[1]], { number: functionPoint[2] });
   }

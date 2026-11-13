@@ -159,11 +159,11 @@ def _version(data_file: str = "a.dat") -> str:
     )
 
 
-def _select(current: str) -> str:
+def _select(current: str, value: str = "1") -> str:
     return (
         '<input type="hidden" id="changeadr" name="changeadrx2" value="0A000040101202">'
-        f'<select id="changeto" name="changetox2"><option selected="selected" value="1">{current}'
-        "</option></select>"
+        f'<select id="changeto" name="changetox2"><option selected="selected" value="{value}">'
+        f"{current}</option></select>"
     )
 
 
@@ -190,6 +190,8 @@ class FakeCmi:
         self.transfer_status = "100#Data upload was successful!"
         self.page_get_fails = False
         self.type_reads = 0
+        # the number of the type of function 1 (field 2800); 30 is Start-Stop
+        self.function_type_id = "1"
         self.values = {
             "2050": "17.8 °C",
             "20DA": "Auto",
@@ -295,7 +297,12 @@ class FakeCmi:
             text = _select("RAS-CT4")
         elif address[3:7] == "2800":
             self.type_reads += 1
-            text = _select("Mischerregelung")
+            text = _select("Mischerregelung", self.function_type_id)
+        elif address[3:7] == "4F00":  # the state of an action, as a number
+            text = (
+                '<input type="hidden" value="0A00004F00B100" name="changeadrx2" id="changeadr">'
+                '<input type="number" name="changetox2" min="255" max="2" value="1" id="changeto">'
+            )
         elif address[3:7] == "4B04":  # a fixed value; 4B0A comes from a sensor
             text = _select("ON")
         elif address[3:7] == "4848":
@@ -995,6 +1002,57 @@ async def test_action_is_published_and_pressed(
         "changeadrx2=0A00004F011F00&changetox2=1",
         "changeadrx2=0A00004F011F00&changetox2=0",
     ]
+
+
+async def test_action_of_a_toggling_type_is_a_switch(
+    hass: HomeAssistant, ws: Any, fake_cmi: FakeCmi, aioclient_mock: Any
+) -> None:
+    await ws("set_credentials", node=10, level="experte", password="128")
+    section = {"node": 10, "group": "function", "instance": 1, "section": "parameters"}
+
+    points = (await ws("get_details", **section))["result"]["points"]
+    assert [p["point"] for p in points if p["action"]] == ["a4F00v1", "t4F01v1"]
+
+    fake_cmi.function_type_id = "30"
+    await ws("refresh", node=10)
+    points = (await ws("get_details", **section))["result"]["points"]
+    toggle = next(p for p in points if p["point"] == "b4F00")
+    assert (toggle["label"], toggle["value"], toggle["changeable"], toggle["action"]) == (
+        "Zähler löschen",
+        "ON",
+        True,
+        False,
+    )
+    # one held while pressed stays an action
+    assert [p["point"] for p in points if p["action"]] == ["t4F01v1"]
+
+    aioclient_mock.get(f"{BASE}/INCLUDE/change.cgi", text="ok")
+    page = await _draft(
+        ws,
+        [
+            {
+                "node": 10,
+                "object_class": "function",
+                "instance": 1,
+                "point": "b4F00",
+                "description": "Start",
+                "writable": True,
+            }
+        ],
+    )
+    result = (await ws("publish_page", page=page))["result"]
+    await hass.async_block_till_done()
+    assert b"c o c 2002F000A87" in fake_cmi.files[f"{result['page_id']}.CGI"]
+    entity_id = er.async_get(hass).async_get_entity_id(
+        "switch", DOMAIN, f"{result['id']}_n10_fn1_b4F00"
+    )
+    assert hass.states.get(entity_id).state == "on"
+    await hass.services.async_call("switch", "turn_off", {"entity_id": entity_id}, blocking=True)
+    assert [
+        str(url.query_string)
+        for _m, url, _d, _h in aioclient_mock.mock_calls
+        if url.path.endswith("/change.cgi")
+    ] == ["changeadrx2=0A00004F00B100&changetox2=0"]
 
 
 async def test_system_values_are_listed_by_their_position(hass: HomeAssistant, ws: Any) -> None:

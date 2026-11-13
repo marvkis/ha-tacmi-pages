@@ -849,3 +849,34 @@ def test_parse_message_page() -> None:
     ]
     assert str(messages[0]) == "CAN-Analogeingänge 1: Überschuß PV"
     assert menu.parse_message_page(' <div class="HEADLINE">Meldungen</div>') == []
+
+
+def test_switch_of_an_action_is_written_like_the_ta_designer_does() -> None:
+    # a page of the TA-Designer: class "buttonx2" with c o c 2222F000A91, adresse 0A00224F00B100
+    obj = addressing.PageObject.from_dict(
+        {
+            "node": 10,
+            "object_class": "function",
+            "instance": 35,
+            "point": "b4F00",
+            "description": "Start-Stop",
+            "writable": True,
+        }
+    )
+    assert obj.read_address == "2222F000A87"
+    assert obj.write_address == "0A00224F00B100"
+    assert 'class="buttonx2' in page_builder.build_page([obj]).decode()
+
+
+@pytest.mark.parametrize(
+    ("action", "toggle"),
+    [("a4F00v1", "b4F00"), ("a4F00v0", "b4F00"), ("t4F01v1", None), ("a4F00v3", None)],
+)
+def test_toggle_point_of_an_action(action: str, toggle: str | None) -> None:
+    # held while pressed, or another value than on/off, stays an action
+    assert addressing.function_toggle_point(action) == toggle
+
+
+def test_switch_of_deleting_a_function_is_refused() -> None:
+    with pytest.raises(ValueError, match="unknown action"):
+        addressing.function_data_point("b4800")

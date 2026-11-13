@@ -33,9 +33,11 @@ from ..cmi.addressing import (
     ON_ERROR_SUBSTITUTE,
     ON_ERROR_UNAVAILABLE,
     SYSTEM_OBJECT_CLASS,
+    TOGGLE_FUNCTION_TYPES,
     ObjectClass,
     function_data_point,
     function_section_page,
+    function_toggle_point,
     menu_code,
     page_address,
     page_code,
@@ -483,7 +485,7 @@ class Catalog:
             )
         values = [] if schedule else _parse_section(html, cls, section, section_label or "")
         if section == "parameters":
-            values += parse_function_actions(html)
+            values += await self._async_actions(node, cls, instance, html)
         changeable = await self._async_changeable_points(
             node,
             cls,
@@ -517,6 +519,45 @@ class Catalog:
                 for value in values
             ],
         }
+
+    async def _async_actions(
+        self, node: int, cls: ObjectClass, instance: int, html: str
+    ) -> list[FunctionValue]:
+        """Return the actions of a parameter page; those with a state as switches with it."""
+        actions = parse_function_actions(html)
+        if cls.key != FUNCTION_CLASS or not actions:
+            return actions
+        if await self._async_function_type_id(node, cls, instance) not in TOGGLE_FUNCTION_TYPES:
+            return actions
+        values = []
+        for action in actions:
+            toggle = function_toggle_point(action.point) if action.point else None
+            if toggle is None:
+                values.append(action)
+                continue
+            point = function_data_point(toggle)
+            assert point.write_index is not None
+            state = await self._async_changer_current(
+                node, instance + cls.instance_offset, point.write_index
+            )
+            value = {"0": "OFF", "1": "ON"}.get(state or "", state or "")
+            values.append(FunctionValue(toggle, action.label, value, action.section))
+        return values
+
+    async def _async_function_type_id(
+        self, node: int, cls: ObjectClass, instance: int
+    ) -> int | None:
+        """Return the number of the type of a function, which does not depend on the language."""
+        cache = self._node_cache(node).setdefault(_cache_name(cls, "function_type_ids"), {})
+        if str(instance) not in cache:
+            html = await self._client.async_get_changer_page(
+                page_address(node, instance + cls.instance_offset, FUNCTION_TYPE_INDEX)
+            )
+            changer = parse_changer_page(html, f"{node}/{instance}/type")
+            option = changer.options.get(changer.current or "") if changer is not None else None
+            cache[str(instance)] = int(option) if option and option.isdecimal() else None
+            self._storage.async_schedule_save()
+        return cache[str(instance)]
 
     async def _async_changeable_points(
         self,

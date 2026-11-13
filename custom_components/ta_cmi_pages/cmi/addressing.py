@@ -255,6 +255,22 @@ _FUNCTION_INPUT_READ = 0x2B05
 _FUNCTION_INPUT_WRITE = 0x4B04
 _FUNCTION_PARAMETERS = range(0x2810, 0x2B00)
 _FUNCTION_POINT_RE = re.compile(r"([io])([1-9][0-9]{0,2})|([pd])([0-9A-F]{4})")
+# the switch of an action with a state, named by the index of the action
+_FUNCTION_TOGGLE_RE = re.compile(r"b([0-9A-F]{4})")
+# Function types whose actions keep a state until they are sent again with 0: the menu then offers
+# the opposite ("Ein" -> "Aus", "Profil starten" -> "Profil stoppen"), and the TA-Designer offers
+# them as an on/off element. Not to be told apart from a plain trigger without pressing it, so it is
+# a list of the type numbers (field 2800), which do not depend on the language. Pressed on a real
+# controller: 22 and 30; the others as the TA-Designer offers them.
+TOGGLE_FUNCTION_TYPES = frozenset(
+    {
+        14,  # Timerfunktion: on while the timer runs
+        22,  # Profilfunktion
+        30,  # Start-Stop
+        36,  # Legionellenschutzfunktion
+        40,  # Jalousiesteuerung (its buttons; the ones held while pressed stay so)
+    }
+)
 _FUNCTION_ACTION_RE = re.compile(r"([at])([0-9A-F]{4})v([0-9]{1,3})")
 # "Funktion löschen" is at 4800: it takes the function off the controller and is not an action
 _FUNCTION_ACTIONS = (range(0x4810, 0x4B00), range(0x4F00, 0x5000))
@@ -328,6 +344,14 @@ def function_day_point(write_index: int) -> str | None:
     return f"d{read_index:04X}" if read_index in _FUNCTION_PARAMETERS else None
 
 
+def function_toggle_point(action_point: str) -> str | None:
+    """Return the switch of an action that is not held while pressed, None for any other."""
+    action = _FUNCTION_ACTION_RE.fullmatch(action_point)
+    if action is None or action.group(1) != "a" or action.group(3) not in ("0", "1"):
+        return None
+    return f"b{action.group(2)}"
+
+
 def function_data_point(point: str, output_stride: int = 2) -> DataPoint:
     """Return a value of a function; raises ValueError if the name is not valid.
 
@@ -343,6 +367,13 @@ def function_data_point(point: str, output_stride: int = 2) -> DataPoint:
         return DataPoint(
             point, 0, action_index=int(index, 16), action_value=value, action_pulse=kind == "t"
         )
+    toggle = _FUNCTION_TOGGLE_RE.fullmatch(point)
+    if toggle is not None:
+        index = int(toggle.group(1), 16)
+        if not any(index in actions for actions in _FUNCTION_ACTIONS):
+            raise ValueError(f"unknown action of a function: {point}")
+        # its state is at the read twin, written like a day of a time program
+        return DataPoint(point, index - 0x2000, write_index=index, button=True)
     match = _FUNCTION_POINT_RE.fullmatch(point)
     if match is None:
         raise ValueError(f"unknown value of a function: {point}")

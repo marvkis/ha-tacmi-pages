@@ -205,7 +205,11 @@ component symlinked in, plus a fake C.M.I. See `../ha-dev/README.md`. Restart HA
   an address in the menu cannot be exported: they repeat inputs or outputs, except for 8 of them (`seit`, `um`, `Status`,
   `Kalibrierwert`). Matching them by value would risk entities with a wrong value, so it was left out on purpose.
 - Pressing an action was verified on a real C.M.I. with a step switch (`Stufe +`/`Stufe -`); a deactivated action is ignored by the
-  controller. For an action held while pressed, only its requests are verified: the blind in the test setup shows no effect.
+  controller. An action with a state (`b4F0k`: read `2F0k`, written with `…4F0kB100` as a day of a time program) was switched on
+  and off through Home Assistant for Start-Stop and Profilfunktion; the other entries of `cmi.addressing.TOGGLE_FUNCTION_TYPES`
+  follow the TA-Designer and the user. A state and a plain trigger look the same until pressed (state `0`, same form), so a new
+  type with such actions is added to that list by its number (field `2800`); `Einmaliges Laden starten` (types 2, 3, 29) and
+  `Funktion starten` (13) are candidates, not checked. For an action held while pressed, only its requests are verified: the blind in the test setup shows no effect.
 - `BOX_ERR` on bus inputs: an API page delivers a substitute, start or last value without any mark, so `error_monitor` reads the
   list pages. That the mark goes away with a working source is not verified: the test setup has none. Whether a sensor error on a
   physical input sets it as well is not known. The setting for the substitute value of DL inputs (`2114`) is an assumption.
