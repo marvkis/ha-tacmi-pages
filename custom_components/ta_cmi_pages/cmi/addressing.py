@@ -258,17 +258,22 @@ _FUNCTION_POINT_RE = re.compile(r"([io])([1-9][0-9]{0,2})|([pd])([0-9A-F]{4})")
 # the switch of an action with a state, named by the index of the action
 _FUNCTION_TOGGLE_RE = re.compile(r"b([0-9A-F]{4})")
 # Function types whose actions keep a state until they are sent again with 0: the menu then offers
-# the opposite ("Ein" -> "Aus", "Profil starten" -> "Profil stoppen"), and the TA-Designer offers
-# them as an on/off element. Not to be told apart from a plain trigger without pressing it, so it is
-# a list of the type numbers (field 2800), which do not depend on the language. Pressed on a real
-# controller: 22 and 30; the others as the TA-Designer offers them.
+# the opposite ("Profil starten" -> "Profil stoppen", "Ein" -> "Aus"), and the TA-Designer offers
+# them as an on/off element. A plain trigger looks the same until it is pressed, so this is a list
+# of the type numbers (field 2800), which do not depend on the language. The actions of all 45 types
+# were pressed on a real UVR610, apart from deactivated ones (types 2, 24 and 45 there); the other
+# types only have triggers (counters, history, operating hours, calibration, the blind's buttons):
+# their state stays 0.
 TOGGLE_FUNCTION_TYPES = frozenset(
     {
-        14,  # Timerfunktion: on while the timer runs
-        22,  # Profilfunktion
-        30,  # Start-Stop
-        36,  # Legionellenschutzfunktion
-        40,  # Jalousiesteuerung (its buttons; the ones held while pressed stay so)
+        2,  # Anforderung Heizung: "Einmaliges Laden", as 3 and 29 (deactivated when tested)
+        3,  # Anforderung Warmwasser: "Einmaliges Laden starten"
+        13,  # Wartungsfunktion: "Funktion starten"
+        14,  # Timerfunktion: on while the timer runs, so with a pulse time of 0 s it is off at once
+        22,  # Profilfunktion: "Profil starten"
+        29,  # Anforderung Kühlung: "Einmaliges Laden starten"
+        30,  # Start-Stop: "Ein"
+        36,  # Legionellenschutzfunktion: "Dekontamination starten"
     }
 )
 _FUNCTION_ACTION_RE = re.compile(r"([at])([0-9A-F]{4})v([0-9]{1,3})")

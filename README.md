@@ -146,8 +146,9 @@ Good to know:
   a press in Home Assistant then carries it out **without asking again**, including those that cannot be undone, such as deleting
   counters. For an action the menu only holds while pressed, such as moving a blind, a press holds it for one second.
 - Some actions have a state that stays until it is switched off again, as the on/off element of the TA-Designer: *Start-Stop*,
-  *Profilfunktion*, *Timerfunktion* (on while the timer runs), *Legionellenschutzfunktion* and the buttons of the
-  *Jalousiesteuerung*. The panel shows them with their state and exports them as a `switch`. As a plain trigger looks the same
+  *Profilfunktion*, *Timerfunktion* (on while the timer runs), *Legionellenschutzfunktion*, *Wartungsfunktion* and the
+  one-time loading of *Anforderung Heizung/Warmwasser/Kühlung*. The panel shows them with their state and exports them as a
+  `switch`. As a plain trigger looks the same
   until it is pressed, this is a list of function types (`TOGGLE_FUNCTION_TYPES`); all others stay buttons. Pages exported
   before keep their buttons.
 - A value of a function that has no address in the menu is shown, but cannot be exported. Total counters are among the outputs
