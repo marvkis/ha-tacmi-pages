@@ -63,7 +63,7 @@
           },
           "data_description": {
             "page_id": "Die Nummer in Klammern in der Seitenübersicht des TA-Designers (1-1024).",
-            "name": "Optional. Wird als Gerätename verwendet, Standard „Page <ID>“.",
+            "name": "Optional. Wird als Gerätename verwendet, Standard „Page“ und die Seiten-ID, z. B. „Page 12“.",
             "interval_entity": "Legt eine Zahlen-Entity für das Abfrageintervall an, z. B. um per Automation schneller abzufragen. Eine Änderung braucht kein Neuladen."
           }
         },
@@ -85,7 +85,7 @@
       "error": {
         "cannot_connect": "Verbindung zum C.M.I. fehlgeschlagen oder die API-Seite existiert nicht.",
         "invalid_auth": "Benutzername oder Passwort ungültig.",
-        "no_entries": "Die Seite wurde geladen, enthält aber keine verwertbaren Objekte. API-Seiten-ID und Objektbeschriftungen (<Name> <Beschreibung>: ) prüfen.",
+        "no_entries": "Die Seite wurde geladen, enthält aber keine verwertbaren Objekte. API-Seiten-ID und Objektbeschriftungen ([Name] [Beschreibung]: ) prüfen.",
         "unknown": "Unerwarteter Fehler."
       },
       "abort": {

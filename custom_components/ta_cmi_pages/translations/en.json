@@ -63,7 +63,7 @@
           },
           "data_description": {
             "page_id": "The number shown in parentheses in the page overview of the TA-Designer (1-1024).",
-            "name": "Optional. Used as the device name, defaults to \"Page <ID>\".",
+            "name": "Optional. Used as the device name, defaults to \"Page\" and the page ID, e.g. \"Page 12\".",
             "interval_entity": "Adds a number entity for the poll interval, e.g. to poll faster from an automation. Changing it needs no reload."
           }
         },
@@ -85,7 +85,7 @@
       "error": {
         "cannot_connect": "Failed to connect to the C.M.I. or the API page does not exist.",
         "invalid_auth": "Invalid username or password.",
-        "no_entries": "The page was loaded but contains no usable objects. Check the API page ID and the object labels (<name> <description>: ).",
+        "no_entries": "The page was loaded but contains no usable objects. Check the API page ID and the object labels ([name] [description]: ).",
         "unknown": "Unexpected error."
       },
       "abort": {
